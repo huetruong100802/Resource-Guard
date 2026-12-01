@@ -1229,6 +1229,15 @@ if (Test-Path -LiteralPath $agTest) {
     if ($agOut -match 'AGENTS-RESULT pass=(\d+) fail=(\d+)') { $script:pass += [int]$Matches[1]; $script:fail += [int]$Matches[2] }
     else { $script:fail++; Write-Host '  FAIL  Acceptance-Agents.ps1 không trả kết quả' -ForegroundColor Red }
 }
+# Bộ test plan-experience (ghi chép dài hạn, bộ dò, chẩn đoán): process riêng, sandbox riêng.
+$lgTest = Join-Path $PSScriptRoot 'Acceptance-Long.ps1'
+if (Test-Path -LiteralPath $lgTest) {
+    Write-Host "`n[Acceptance-Long] plan-experience"
+    $lgOut = & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $lgTest 2>&1 | Out-String
+    $lgOut.TrimEnd() -split "`r?`n" | ForEach-Object { if ($_ -match '^\s+(PASS|FAIL)|^\[|^$') { Write-Host $_ } }
+    if ($lgOut -match 'LONG-RESULT pass=(\d+) fail=(\d+)') { $script:pass += [int]$Matches[1]; $script:fail += [int]$Matches[2] }
+    else { $script:fail++; Write-Host '  FAIL  Acceptance-Long.ps1 không trả kết quả' -ForegroundColor Red }
+}
 Write-Host ("`nKết quả: {0} pass, {1} fail" -f $script:pass, $script:fail)
 if ($script:fail -gt 0) { exit 1 }
 exit 0

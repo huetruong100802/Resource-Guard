@@ -151,6 +151,19 @@
     });
   };
 
+  /* Phản hồi khôi phục (E2.3): tỉ lệ phải khôi phục sau khi nén + các thư mục Resource Guard thôi đề xuất nén vì bạn đã khôi phục. */
+  function loadRestoreFeedback() {
+    RG.api('/api/effect?days=30').then(function (j) {
+      var el = $('#rfCard'); if (!el) return;
+      var h = '<h2>Phản hồi khôi phục' + RG.help('Khi bạn khôi phục một mục từ bản nén, Resource Guard ghi nhận và thôi đề xuất nén thư mục đó trong ' + (j.restoreFeedbackDays || 90) + ' ngày. Tỉ lệ phải khôi phục càng thấp thì đề xuất nén càng đúng ý bạn.') + '</h2>';
+      if (!j.archives) h += '<p class="small mut">Chưa nén mục nào trong 30 ngày qua nên chưa có gì để so sánh.</p>';
+      else h += '<p><b class="num">' + Math.round((j.restoreRate || 0) * 100) + '%</b> mục đã nén phải khôi phục (' + j.restores + ' trên ' + j.archives + ' lần nén, 30 ngày qua). Càng thấp càng tốt.</p>';
+      var fb = j.restoreFeedback || [];
+      if (fb.length) h += '<div class="small mut">Không đề xuất nén nữa ở:</div><ul class="small" style="margin:4px 0 0;padding-left:18px">' + fb.map(function (f) { return '<li><b>' + RG.esc(f.folder) + '</b> <span class="mut">(khôi phục ' + f.count + ' lần, gần nhất ' + RG.esc(RG.fmtLocal(f.lastTs)) + ')</span></li>'; }).join('') + '</ul>';
+      else h += '<p class="small mut">Chưa có thư mục nào bị loại khỏi đề xuất nén.</p>';
+      el.innerHTML = h;
+    }).catch(function () { var el = $('#rfCard'); if (el) el.innerHTML = '<h2>Phản hồi khôi phục</h2><div class="small mut">Không đọc được số liệu.</div>'; });
+  }
   RG.pages.settings = {
     title: 'Cài đặt',
     render: function (el) {
@@ -161,12 +174,14 @@
         '<p class="hint">Từ ' + s.minSec + ' đến ' + s.maxSec + ' giây, có hiệu lực ngay. Chu kỳ ngắn phản ứng nhanh hơn nhưng tốn CPU hơn một chút.</p><div id="ivMsg" class="small" role="status"></div></div>' +
         '<div class="card"><h2>Khởi động và PIN</h2><div id="setupTog"></div><p class="hint">PIN (để bật tự dọn thật) chỉ đặt được ở terminal: <span class="mono">rg pin</span>. ' + (S.pinConfigured ? '<span class="pill auto">PIN đã đặt</span>' : '<span class="pill ask">chưa đặt PIN</span>') + '</p></div>' +
         '<div class="card"><h2>An toàn</h2><ul class="small" style="margin:0;padding-left:18px"><li>Chỉ nghe <b>localhost</b>; mọi thao tác ghi cần header riêng.</li><li>Giao diện chỉ gửi <b>key</b> của mục dọn; engine kiểm lại allowlist trước khi xoá.</li><li>Không kết thúc ứng dụng của bạn; chỉ hạ ưu tiên CPU (đảo ngược được). Trợ lý AI chỉ nhận metadata.</li></ul></div>' +
+        '<div class="card" id="rfCard"><h2>Phản hồi khôi phục</h2><div class="small mut">Đang đọc…</div></div>' +
         '<div class="card"><h2>Giao diện</h2><div class="field"><label>Chủ đề</label><span class="seg" role="group" aria-label="Chủ đề"><button data-th="auto">Theo hệ thống</button><button data-th="light">Sáng</button><button data-th="dark">Tối</button></span></div></div></div>' +
         '<div id="autCard" class="mt"></div><h2 class="sec-h">Tự động hoá nâng cao</h2><div id="polBody"></div>' +
         '<h2 class="sec-h">Kết nối agent</h2><div id="agConn"></div><div id="aboutCard" class="mt"></div>';
       RG.setup.toggles($('#setupTog'));
       if (RG.connect) RG.connect.render($('#agConn'));
       if (RG.aboutCard) RG.aboutCard($('#aboutCard'));
+      loadRestoreFeedback();
       var ts = $('#thrSave'); if (ts) ts.onclick = function () { saveThr(); };
       RG.$$('[data-v]').forEach(function (b) { b.onclick = function () { $('#iv').value = b.dataset.v; }; });
       $('#ivSave').onclick = function () {

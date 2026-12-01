@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resource Guard: bản mẫu Trợ lý (dữ liệu giả)</title>
+<style>
+:root{
+  --bg:#f3f5f9;--panel:#fff;--panel2:#f8f9fc;--fg:#18202e;--mut:#667085;--line:#e2e6ee;--accent:#2f6fdb;--accent-fg:#fff;--accent-soft:#e8f0fd;
+  --normal:#1f9d55;--caution:#c99700;--restricted:#d97706;--critical:#d92d20;
+  --normal-soft:#e6f5ec;--caution-soft:#fbf3d6;--restricted-soft:#fdeedb;--critical-soft:#fde8e6;
+  --free:#d3d9e4;--d-mine:#2f6fdb;--d-review:#c99700;--d-system:#7b8698;
+  --ai:#14938f;--ai-soft:#e3f4f3;--rule:#7b8698;--radius:12px;
+  --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
+}
+:root[data-theme="dark"]{
+  --bg:#0e1218;--panel:#171c25;--panel2:#1c222d;--fg:#e8ecf3;--mut:#9aa4b5;--line:#2a313e;--accent:#5b95f0;--accent-fg:#0b1220;--accent-soft:#1d2a42;
+  --normal:#3ecb7e;--caution:#e6b422;--restricted:#f09a35;--critical:#f26b60;
+  --normal-soft:#14291d;--caution-soft:#2e2711;--restricted-soft:#2f2111;--critical-soft:#33191a;
+  --free:#323a49;--d-mine:#5b95f0;--d-review:#e6b422;--d-system:#8c97aa;--ai:#4fd1c5;--ai-soft:#12302e;--rule:#8c97aa;--shadow:none;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.mut{color:var(--mut)}.small{font-size:12.5px}
+
+.proto{background:#fff3c4;color:#5c4400;font-size:12.5px;padding:6px 16px;border-bottom:1px solid #e6cf7a;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+:root[data-theme="dark"] .proto{background:#3a2f0b;color:#f0d98a;border-color:#5a4a15}
+.proto nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.proto button{border:1px solid #d9c26a;background:transparent;border-radius:6px;padding:2px 10px}
+.proto button[aria-pressed="true"]{background:#5c4400;color:#fff3c4;border-color:#5c4400}
+:root[data-theme="dark"] .proto button[aria-pressed="true"]{background:#f0d98a;color:#3a2f0b}
+
+.app{display:grid;grid-template-columns:208px 1fr;min-height:calc(100vh - 34px)}
+.side{background:var(--panel);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:2px}
+.brand{font-weight:700;padding:4px 10px 16px}
+.side a{padding:8px 10px;border-radius:8px;color:var(--mut);text-decoration:none;font-weight:600}
+.side a.on{background:var(--accent-soft);color:var(--accent)}
+.side .grow{flex:1}
+.panic{border:1px solid var(--critical);color:var(--critical);background:transparent;border-radius:8px;padding:8px 10px;font-weight:600;text-align:left}
+main{padding:24px 32px 64px;max-width:1080px}
+.screen{display:none}.screen.on{display:block}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px;margin-bottom:16px}
+h1{font-size:22px;margin:0 0 4px;font-weight:600}
+h2{font-size:17px;margin:0 0 12px;font-weight:600}
+h3{font-size:14px;margin:0 0 6px;font-weight:600}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 14px;font-weight:600}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.ai{border-color:var(--ai);color:var(--ai);background:transparent}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--mut)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;background:var(--panel2);border:1px solid var(--line);color:var(--mut)}
+.pill.ai{background:var(--ai-soft);border-color:transparent;color:var(--ai)}
+.pill.ok{background:var(--normal-soft);border-color:transparent;color:var(--normal)}
+.pill.warn{background:var(--caution-soft);border-color:transparent;color:var(--caution)}
+.pill.bad{background:var(--critical-soft);border-color:transparent;color:var(--critical)}
+
+/* note: chú thích thay đổi so với bản hiện tại */
+.note{border-left:3px solid var(--caution);background:var(--caution-soft);padding:8px 12px;border-radius:0 8px 8px 0;font-size:12.5px;margin:-6px 0 16px}
+.note b{font-weight:600}
+body.hide-notes .note{display:none}
+
+/* Trang chủ: tầng 1 */
+.status{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:start}
+.status .say{font-size:22px;font-weight:600;line-height:1.3;max-width:34ch}
+.ready{display:flex;gap:6px;margin-top:10px}
+.bar{position:relative;height:22px;border-radius:6px;background:var(--free);overflow:hidden;display:flex;margin:14px 0 6px}
+.bar span{height:100%}
+.bar .after{position:absolute;top:0;bottom:0;border-left:2px dashed var(--fg)}
+.legend{display:flex;gap:14px;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+
+/* banner agent bị chặn */
+.blocked{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;border:1px solid var(--restricted);background:var(--restricted-soft);border-radius:var(--radius);padding:12px 16px;margin-bottom:16px}
+.blocked .dot{width:10px;height:10px;border-radius:50%;background:var(--restricted)}
+
+/* Việc cần bạn xem */
+.todo{list-style:none;margin:0;padding:0}
+.todo li{display:grid;grid-template-columns:22px 1fr auto auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.todo li:first-child{border-top:0}
+.todo .n{width:22px;height:22px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);font-size:12px;display:grid;place-items:center;color:var(--mut)}
+.todo .gb{font-weight:600;text-align:right;min-width:72px}
+details.fold{border-top:1px solid var(--line);padding-top:10px;margin-top:6px}
+details.fold summary{cursor:pointer;color:var(--mut);font-weight:600}
+
+/* Ngăn kéo trợ lý */
+.drawer-wrap{display:grid;grid-template-columns:1fr 520px;gap:0;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;min-height:760px}
+.dim{background:var(--bg);opacity:.45;padding:20px;filter:saturate(.6)}
+.drawer{background:var(--panel);border-left:1px solid var(--line);padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.dhead{display:flex;align-items:center;gap:8px}
+.dhead h2{margin:0;flex:1}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:transparent;padding:8px 10px;color:var(--mut);font-weight:600;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--fg);border-color:var(--accent)}
+.summary{font-size:15px;line-height:1.55;background:var(--panel2);border-radius:10px;padding:12px 14px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.steps li{display:grid;grid-template-columns:20px 1fr auto;gap:10px;align-items:center;font-size:13px}
+.steps .s{width:16px;height:16px;border-radius:50%;border:2px solid var(--line)}
+.steps .done .s{background:var(--normal);border-color:var(--normal)}
+.steps .now .s{border-color:var(--ai);border-top-color:transparent;animation:spin 1s linear infinite}
+.steps .now{font-weight:600}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.steps .now .s{animation:none;border-top-color:var(--ai)}}
+
+/* Điểm nhấn duy nhất: thẻ "Trợ lý khác luật" */
+.diff{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.diff .what{padding:10px 14px 8px}
+.diff .path{font-family:Consolas,"Cascadia Mono",monospace;font-size:12.5px;color:var(--mut)}
+.verdicts{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}
+.verdicts > div{padding:10px 14px}
+.verdicts .r{background:var(--panel2);color:var(--mut)}
+.verdicts .r s{text-decoration-thickness:1.5px}
+.verdicts .a{background:var(--ai-soft);border-left:3px solid var(--ai)}
+.verdicts .lab{font-size:12px;color:var(--mut);display:block}
+.verdicts .v{font-size:16px;font-weight:600}
+.verdicts .a .v{color:var(--ai)}
+.why{padding:10px 14px;border-top:1px solid var(--line);font-size:13px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{font-size:12px;border-radius:6px;padding:1px 8px;background:var(--panel2);border:1px solid var(--line)}
+.diff .act{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line);flex-wrap:wrap;align-items:center}
+.ask{margin-left:auto}
+.followups{display:grid;gap:6px;padding:0 14px 12px}
+.followups button{text-align:left;border:1px dashed var(--line);background:transparent;border-radius:8px;padding:6px 10px;font-size:13px}
+.agree{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border:1px solid var(--line);border-radius:10px;font-size:13px}
+.foot{margin-top:auto;border-top:1px solid var(--line);padding-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* Hộp xác nhận nén */
+.modal{max-width:620px;margin:0 auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--mut);font-size:12.5px}
+td.r,th.r{text-align:right}
+tr.skip td{color:var(--mut)}
+.est{display:inline-block;height:8px;border-radius:4px;background:var(--disk,#2f6fdb);vertical-align:middle;margin-right:6px}
+
+/* Cài đặt */
+.levels{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:8px 0}
+.levels button{border:0;border-left:1px solid var(--line);background:var(--panel);padding:8px 6px;font-size:13px;font-weight:600;color:var(--mut)}
+.levels button:first-child{border-left:0}
+.levels button.on{background:var(--accent-soft);color:var(--accent)}
+.group{display:grid;grid-template-columns:220px 1fr;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.group:first-of-type{border-top:0}
+.agents{display:grid;gap:0}
+.agents .a{display:grid;grid-template-columns:180px 150px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);font-size:13px}
+.agents h3{margin:16px 0 4px}
+.agents .pill{justify-self:start}
+
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}.side{display:none}
+  main{padding:16px}
+  .drawer-wrap{grid-template-columns:1fr}.dim{display:none}.drawer{border-left:0}
+  .status{grid-template-columns:1fr}
+  .todo li{grid-template-columns:22px 1fr auto}.todo li .btn{grid-column:2/4;justify-self:start}
+  .group{grid-template-columns:1fr}.agents .a{grid-template-columns:1fr auto}
+}
+</style>
+</head>
+<body>
+<div class="proto">
+  <span><b>Bản mẫu</b>, dữ liệu giả. Khung vàng là chú thích thay đổi so với bản hiện tại.</span>
+  <nav aria-label="Màn hình mẫu">
+    <button data-go="home" aria-pressed="true">Trang chủ</button>
+    <button data-go="drawer" aria-pressed="false">Ngăn kéo Trợ lý</button>
+    <button data-go="wait" aria-pressed="false">Khi đang phân tích</button>
+    <button data-go="confirm" aria-pressed="false">Hộp xác nhận nén</button>
+    <button data-go="settings" aria-pressed="false">Cài đặt</button>
+    <button id="notes" aria-pressed="true">Chú thích</button>
+    <button id="theme" aria-pressed="false">Giao diện tối</button>
+  </nav>
+</div>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand">Resource Guard</div>
+    <a href="#" class="on" data-side="home">Trang chủ</a>
+    <a href="#" data-side="disk">Ổ đĩa</a>
+    <a href="#" data-side="mem">Tiến trình</a>
+    <a href="#" data-side="settings">Cài đặt</a>
+    <div class="grow"></div>
+    <button class="panic" title="Tắt mọi tự động và huỷ việc đang chạy. Không cần PIN.">Dừng khẩn cấp</button>
+  </aside>
+  <main>
+
+  <!-- ============ TRANG CHỦ ============ -->
+  <section class="screen on" id="s-home">
+    <div class="note"><b>Trang chủ còn 3 tầng.</b> Tầng 1: một câu trạng thái và một thanh ổ. Tầng 2: một danh sách “Việc cần bạn xem” gộp kế hoạch tất định với gợi ý của trợ lý. Tầng 3: lịch sử và chỉ số, thu gọn. Nút Dừng khẩn cấp chuyển xuống sidebar nên trang nào cũng bấm được.</div>
+
+    <div class="blocked" role="status">
+      <span class="dot" aria-hidden="true"></span>
+      <div><b>Claude Code đang chờ thêm 2,5 GB RAM</b> để chạy build. Đã hỏi lại 3 lần trong 6 phút.
+        <div class="small mut">Trình duyệt Edge đang dùng 3,1 GB. Đóng bớt tab hoặc hạ ưu tiên sẽ đủ chỗ.</div></div>
+      <div class="row"><button class="btn">Xem tiến trình</button><button class="btn">Cho chạy lần này</button></div>
+    </div>
+    <div class="note"><b>Mới.</b> Khi preflight chặn một agent thì hiện banner này, kèm thông báo Windows (dùng cơ chế toast đã có trong <code>rg-watcher.ps1</code>). “Cho chạy lần này” đi qua <code>Invoke-RgAction</code> và có ghi nhật ký, không phải đường tắt riêng.</div>
+
+    <div class="card">
+      <div class="status">
+        <div>
+          <div class="say">Ổ C chỉ còn 9,4 GB. Nên dọn trước khi build tiếp.</div>
+          <div class="ready"><span class="pill bad">Build: thiếu chỗ</span><span class="pill ok">Test: được</span><span class="pill warn">Agent: chờ RAM</span></div>
+        </div>
+        <button class="btn pri">Xem đề xuất dọn</button>
+      </div>
+      <div class="bar" role="img" aria-label="Ổ C 238 GB: 141 GB của bạn, 38 GB cần xem, 49,6 GB hệ thống, còn trống 9,4 GB; dọn xong còn trống 17,8 GB">
+        <span style="width:59.2%;background:var(--d-mine)"></span>
+        <span style="width:12.5%;background:var(--d-review)"></span>
+        <span style="width:3.5%;background:repeating-linear-gradient(135deg,var(--d-review) 0 4px,var(--free) 4px 8px)"></span>
+        <span style="width:20.8%;background:var(--d-system)"></span>
+      </div>
+      <div class="legend"><span><i style="background:var(--d-mine)"></i>Của bạn 141 GB</span><span><i style="background:var(--d-review)"></i>Cần xem 38 GB</span><span><i style="background:var(--d-system)"></i>Hệ thống 49,6 GB</span><span><i style="background:var(--free)"></i>Trống 9,4 GB</span><span><i style="background:repeating-linear-gradient(135deg,var(--d-review) 0 3px,var(--free) 3px 6px)"></i>Sẽ dọn 8,4 GB, trống lên <b class="num">17,8 GB</b></span></div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:4px">
+        <h2 style="margin:0">Việc cần bạn xem</h2>
+        <button class="btn ai">Nhờ Trợ lý xem kỹ</button>
+      </div>
+      <p class="small mut" style="margin:0 0 6px">Sắp theo dung lượng lấy lại được. Mục nào Trợ lý đã xem thì có nhãn của Trợ lý.</p>
+      <ol class="todo">
+        <li><span class="n">1</span><div><b>Xoá bin/obj của 6 dự án .NET cũ</b><div class="small mut">Sinh lại khi build. Lâu nhất 214 ngày chưa đụng.</div></div><span class="gb num">4,1 GB</span><button class="btn">Xem</button></li>
+        <li><span class="n">2</span><div><b>Xoá bộ cài cũ trong Downloads</b> <span class="pill ai">Trợ lý đồng ý</span><div class="small mut">24 tệp, tải từ web, cũ nhất 400 ngày.</div></div><span class="gb num">2,9 GB</span><button class="btn">Xem</button></li>
+        <li><span class="n">3</span><div><b>Xoá cache npm và NuGet cũ hơn 14 ngày</b><div class="small mut">Tải lại khi cần.</div></div><span class="gb num">1,4 GB</span><button class="btn">Xem</button></li>
+        <li><span class="n">4</span><div><b>Giữ node_modules của app-api</b> <span class="pill ai">Trợ lý khác luật</span><div class="small mut">Luật định xoá. Trợ lý thấy node.exe đang chạy trong repo này.</div></div><span class="gb num mut">0 GB</span><button class="btn">Xem lý do</button></li>
+      </ol>
+      <div class="note" style="margin:10px 0 0"><b>Gộp hai khối cũ</b> (“Kế hoạch đề xuất” và “Báo cáo của trợ lý”). Nhãn xanh ngọc chỉ hiện khi Trợ lý thật sự đã xem mục đó, nên người dùng thấy AI góp gì mà không cần mở ngăn kéo.</div>
+      <details class="fold"><summary>Resource Guard đã làm gì (7 ngày qua)</summary><p class="small mut">Tự dọn cache 2 lần, lấy lại 3,2 GB. Nén 18 tệp Excel, đã khôi phục 1 lần.</p></details>
+      <details class="fold"><summary>Chỉ số chi tiết</summary><p class="small mut">RAM 13,1 / 16 GB, bộ nhớ cam kết 78%, CPU 22%.</p></details>
+    </div>
+  </section>
+
+  <!-- ============ NGĂN KÉO TRỢ LÝ ============ -->
+  <section class="screen" id="s-drawer">
+    <div class="note"><b>Một ngăn kéo cho cả hai luồng.</b> Luồng ứng viên dọn và luồng cụm tệp cá nhân cùng mở ra đây, cùng một nút gọi. Phần nổi bật nhất là các mục mà Trợ lý <i>khác luật</i>. Mục Trợ lý đồng ý với luật thì gộp thành một dòng.</div>
+    <div class="drawer-wrap">
+      <div class="dim" aria-hidden="true"><h1>Trang chủ</h1><div class="card" style="height:120px"></div><div class="card" style="height:260px"></div></div>
+      <aside class="drawer" aria-label="Trợ lý tài nguyên">
+        <div class="dhead"><h2>Trợ lý tài nguyên</h2><button class="btn ghost small">Dữ liệu đã gửi</button><button class="btn ghost" aria-label="Đóng">✕</button></div>
+        <div class="small mut">Claude Haiku. Phân tích lúc 09:14, mất 18 giây. Chỉ gửi metadata, đường dẫn đã rút gọn thành ~.</div>
+        <div class="summary">Dọn bin/obj và bộ cài cũ là đủ 7 GB cho build. Giữ node_modules của app-api vì repo đó đang chạy.</div>
+
+        <div class="tabs" role="tablist"><button class="on" role="tab" aria-selected="true">Khác luật (2)</button><button role="tab" aria-selected="false">Tệp cá nhân (3)</button><button role="tab" aria-selected="false">Chính sách</button></div>
+
+        <article class="diff">
+          <div class="what"><b>node_modules</b> <span class="num mut">1,8 GB</span><div class="path">~\Workspace\app-api\node_modules</div></div>
+          <div class="verdicts">
+            <div class="r"><span class="lab">Luật</span><span class="v"><s>Xoá</s></span><div class="small">Thư mục build, 41 ngày chưa đụng</div></div>
+            <div class="a"><span class="lab">Trợ lý</span><span class="v">Giữ</span><div class="small">Độ tin cậy cao</div></div>
+          </div>
+          <div class="why">Tiến trình node.exe đang chạy trong repo này. Xoá thì dev server sẽ lỗi ngay.
+            <div class="chips"><span class="chip">node.exe đang chạy, PID 8124</span><span class="chip">Claude Code mở repo này hôm nay</span><span class="chip">41 ngày chưa sửa</span></div>
+          </div>
+          <div class="act"><button class="btn pri">Giữ 30 ngày</button><button class="btn">Vẫn xoá theo luật</button><button class="btn ghost ask" aria-expanded="true">Hỏi thêm</button></div>
+          <div class="followups"><button>Nếu xoá thì rủi ro cụ thể là gì?</button><button>Bỏ mục này thì còn cách nào đủ 7 GB?</button></div>
+        </article>
+        <div class="note" style="margin:0"><b>Thay đổi an toàn.</b> Hiện tại <code>keep</code>+<code>high</code> tự ghi bảo vệ 30 ngày, không hỏi ai. Bản này chỉ <i>đề nghị</i>, người dùng bấm “Giữ 30 ngày” mới ghi. Chip bằng chứng lấy từ dữ liệu của công cụ (tiến trình, lease), không phải chữ do AI viết.</div>
+
+        <article class="diff">
+          <div class="what"><b>Bảng tính trong Downloads</b> <span class="num mut">21 tệp, 39 MB</span><div class="path">~\Downloads, đuôi .xlsx</div></div>
+          <div class="verdicts">
+            <div class="r"><span class="lab">Luật</span><span class="v"><s>Nén</s></span><div class="small">Lấy lại ~19 MB (ước 50%)</div></div>
+            <div class="a"><span class="lab">Trợ lý</span><span class="v">Giữ</span><div class="small">Độ tin cậy trung bình</div></div>
+          </div>
+          <div class="why">.xlsx vốn đã là file nén, nén lại gần như không giảm dung lượng.
+            <div class="chips"><span class="chip">21 tệp</span><span class="chip">cũ nhất 214 ngày</span><span class="chip">100% tải từ web</span></div>
+          </div>
+          <div class="act"><button class="btn pri">Đồng ý giữ</button><button class="btn">Vẫn nén</button><button class="btn ghost ask" aria-expanded="false">Hỏi thêm</button></div>
+        </article>
+        <div class="note" style="margin:0">Sau khi sửa ước lượng nén, ca này sẽ do luật tự xử lý và không còn “khác luật” nữa. Mẫu giữ lại ở đây để bạn thấy luật cũ sai như thế nào.</div>
+
+        <div class="agree"><span><b>Trợ lý đồng ý với luật ở 9 mục</b> <span class="mut">(7,0 GB đã chọn sẵn ở Ổ đĩa)</span></span><button class="btn">Mở danh sách</button></div>
+
+        <div class="foot"><button class="btn ai">Phân tích lại</button><span class="small mut">Gợi ý này đúng không?</span><button class="btn ghost small">Đúng</button><button class="btn ghost small">Không đúng</button></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ KHI ĐANG PHÂN TÍCH ============ -->
+  <section class="screen" id="s-wait">
+    <div class="note"><b>Thay spinner bằng các bước thật</b> ghi trong <code>agent.progress.json</code>. Luật cho kết quả ngay ở bước 1 nên người dùng có thứ để đọc trong lúc chờ.</div>
+    <div class="drawer-wrap" style="min-height:520px">
+      <div class="dim" aria-hidden="true"><h1>Trang chủ</h1><div class="card" style="height:120px"></div></div>
+      <aside class="drawer" aria-label="Trợ lý tài nguyên đang phân tích">
+        <div class="dhead"><h2>Trợ lý tài nguyên</h2><button class="btn ghost">Huỷ</button></div>
+        <ol class="steps">
+          <li class="done"><span class="s"></span><span>Đọc kết quả quét và tiến trình đang chạy</span><span class="small mut num">1 giây</span></li>
+          <li class="done"><span class="s"></span><span>Chọn 14 mục luật chưa chắc chắn (bỏ qua 31 mục rõ ràng)</span><span class="small mut num">1 giây</span></li>
+          <li class="now"><span class="s"></span><span>Claude Haiku đang xem 14 mục</span><span class="small mut num">12 / ~25 giây</span></li>
+          <li><span class="s"></span><span>Kiểm tra an toàn kết quả</span><span></span></li>
+        </ol>
+        <div class="summary small">Trong lúc chờ: theo luật, dọn 3 bước đầu ở Trang chủ đã lấy lại 8,4 GB.</div>
+        <div class="note" style="margin:0"><b>Chỉ gửi mục luật chưa chắc</b>: mục cần xem lại, mục chưa đủ tuổi, mục ≥ 500 MB, mục nằm trong repo đang chạy. Payload nhỏ hơn nên nhanh hơn. Thời gian “~25 giây” phải đo bằng bộ eval rồi mới ghi.</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ HỘP XÁC NHẬN NÉN ============ -->
+  <section class="screen" id="s-confirm">
+    <div class="note"><b>Ước lượng theo loại file</b> thay cho 50% cố định. File đã nén sẵn (.xlsx, .docx, .pdf, .zip, ảnh, video) bị bỏ ra khỏi lượt nén và có ghi lý do. Sau khi nén xong, biên lai hiện dung lượng thật trước và sau.</div>
+    <div class="card modal" role="dialog" aria-labelledby="cf-t">
+      <h2 id="cf-t">Nén 34 tệp lâu không dùng trong Downloads</h2>
+      <p class="small mut" style="margin-top:-6px">Mỗi file zip được kiểm tra lại trước khi xoá bản gốc. Khôi phục được ở “Bản đã nén”. 30 tệp đã nén sẵn được bỏ qua.</p>
+      <table>
+        <thead><tr><th>Loại</th><th class="r">Tệp</th><th class="r">Hiện tại</th><th>Ước lấy lại</th></tr></thead>
+        <tbody>
+          <tr><td>Nhật ký .log</td><td class="r num">18</td><td class="r num">820 MB</td><td><span class="est" style="width:66px"></span><span class="num">~540 MB</span></td></tr>
+          <tr><td>Dữ liệu .csv, .json</td><td class="r num">12</td><td class="r num">310 MB</td><td><span class="est" style="width:58px"></span><span class="num">~190 MB</span></td></tr>
+          <tr><td>Bản sao lưu .bak</td><td class="r num">4</td><td class="r num">260 MB</td><td><span class="est" style="width:40px"></span><span class="num">~130 MB</span></td></tr>
+          <tr class="skip"><td>Bảng tính .xlsx</td><td class="r num">21</td><td class="r num">39 MB</td><td>Bỏ qua, file đã nén sẵn</td></tr>
+          <tr class="skip"><td>Ảnh .jpg</td><td class="r num">9</td><td class="r num">120 MB</td><td>Bỏ qua, file đã nén sẵn</td></tr>
+        </tbody>
+      </table>
+      <p style="margin:14px 0 4px">Ổ C: trống <b class="num">9,4 GB</b>, sau khi nén khoảng <b class="num">10,3 GB</b>.</p>
+      <p class="small mut" style="margin:0 0 14px">Con số là ước tính. Sai số có thể tới ±20% tuỳ nội dung file.</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn">Huỷ</button><button class="btn pri">Nén 34 tệp</button></div>
+    </div>
+  </section>
+
+  <!-- ============ CÀI ĐẶT ============ -->
+  <section class="screen" id="s-settings">
+    <div class="card">
+      <h2>Trợ lý được tự làm đến đâu</h2>
+      <div class="note"><b>Giấu mã L0–L3.</b> Mỗi nhóm có 4 nấc bằng chữ. Câu mô tả bên dưới viết riêng cho từng nhóm và đổi theo nấc đang chọn. Nấc vượt trần của nhóm thì khoá và ghi rõ lý do. “Tự động” cần PIN như hiện tại.</div>
+      <div class="group">
+        <div><h3>Cache công cụ dev đủ tuổi</h3><div class="small mut">14 ngày qua chạm mốc 3 lần</div></div>
+        <div>
+          <div class="levels" role="radiogroup" aria-label="Mức cho cache công cụ dev"><button role="radio" aria-checked="false">Tắt</button><button role="radio" aria-checked="false">Chỉ báo</button><button role="radio" aria-checked="false">Chờ duyệt</button><button class="on" role="radio" aria-checked="true">Tự động</button></div>
+          <div class="small">Khi ổ C vượt mốc, tự xoá cache npm và NuGet cũ hơn 14 ngày, tối đa 5 GB một lần. Có biên lai sau mỗi lần dọn.</div>
+        </div>
+      </div>
+      <div class="group">
+        <div><h3>Thư mục build (bin/obj, node_modules)</h3><div class="small mut">Luôn cần bạn duyệt</div></div>
+        <div>
+          <div class="levels" role="radiogroup" aria-label="Mức cho thư mục build"><button role="radio" aria-checked="false">Tắt</button><button role="radio" aria-checked="false">Chỉ báo</button><button class="on" role="radio" aria-checked="true">Chờ duyệt</button><button disabled title="Nhóm này có thể chứa dự án đang làm nên không tự xoá">Tự động</button></div>
+          <div class="small">Trợ lý chọn sẵn các thư mục lâu không build. Bạn bấm một lần mới xoá. Nấc Tự động bị khoá vì nhóm này có thể chứa dự án đang làm.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Kết nối agent</h2>
+      <div class="note"><b>Ghi rõ mức đã kiểm chứng</b>, không hiện 11 agent như nhau.</div>
+      <div class="agents">
+        <h3>Đã kiểm chứng trên máy thật</h3>
+        <div class="a"><b>Claude Code</b><span class="pill ok">Đang kết nối</span><span class="small mut">Hook và MCP. Đã đo: bắt đầu phiên, gửi lệnh, kết thúc.</span><button class="btn">Cách kết nối</button></div>
+        <h3>Theo tài liệu, chưa đo</h3>
+        <div class="a"><b>Gemini CLI</b><span class="pill warn">Chưa kết nối</span><span class="small mut">Hook theo tài liệu công khai. Hãy báo lại nếu không chạy.</span><button class="btn">Cách kết nối</button></div>
+        <div class="a"><b>Cursor</b><span class="pill">Chưa thấy chạy</span><span class="small mut">MCP và hook theo tài liệu.</span><button class="btn">Cách kết nối</button></div>
+        <h3>Chỉ qua MCP hoặc lệnh bọc</h3>
+        <div class="a"><b>Codex CLI</b><span class="pill">Chưa thấy chạy</span><span class="small mut">Chưa xác minh giao thức hook. Dùng MCP hoặc <code>rguard wrap</code>.</span><button class="btn">Cách kết nối</button></div>
+      </div>
+    </div>
+  </section>
+
+  </main>
+</div>
+<script>
+(function(){
+  var btns=document.querySelectorAll('[data-go]');
+  function go(id){
+    document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('on',s.id==='s-'+id);});
+    btns.forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.go===id));});
+    var side=id==='settings'?'settings':'home';
+    document.querySelectorAll('[data-side]').forEach(function(a){a.classList.toggle('on',a.dataset.side===side);});
+    location.hash=id;
+  }
+  btns.forEach(function(b){b.addEventListener('click',function(){go(b.dataset.go);});});
+  document.querySelectorAll('[data-side]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();if(a.dataset.side==='home'||a.dataset.side==='settings')go(a.dataset.side);});});
+  document.getElementById('theme').addEventListener('click',function(){var d=document.documentElement.getAttribute('data-theme')==='dark';document.documentElement.setAttribute('data-theme',d?'light':'dark');this.setAttribute('aria-pressed',String(!d));});
+  document.getElementById('notes').addEventListener('click',function(){var h=document.body.classList.toggle('hide-notes');this.setAttribute('aria-pressed',String(!h));});
+  var h=location.hash.slice(1);if(document.getElementById('s-'+h))go(h);
+})();
+</script>
+</body>
+</html>

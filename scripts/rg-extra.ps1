@@ -101,6 +101,7 @@ function Get-RgStaleRepoCandidates($Cfg) {
     $roots = @(Get-RgWorkspaceRoots $c)
     foreach ($repo in (Find-RgGitRepos $roots ([int]$c.maxDepth))) {
         if (Test-RgContainsScripts $repo) { continue }
+        if (Find-RgRestoreFeedback $repo -TwoWay) { continue }   # người dùng vừa khôi phục thứ gì đó trong repo này: không đề xuất nữa (E2.3)
         $act = Get-RgRepoActivity $repo $cutoff
         if ($act.fresh) { continue }
         if ($act.bytes -lt $minBytes) { continue }
@@ -132,6 +133,7 @@ function Get-RgLargeItemCandidates($Cfg) {
         if (Test-RgReparse $root) { continue }
         foreach ($e in (Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue)) {
             if ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            if (Find-RgRestoreFeedback $e.FullName -TwoWay) { continue }   # E2.3
             if ($e.PSIsContainer) {
                 $st = Get-RgDirStats $e.FullName
                 $size = $st.bytes; $newest = $st.newestUtc
@@ -324,6 +326,51 @@ function New-RgArchive {
     }
 }
 
+# ---------- Vòng phản hồi khôi phục (E2.3) ----------
+# Người dùng khôi phục một mục đã nén = tín hiệu "đừng đề xuất nén ở đây nữa". Ghi lại thư mục (chỉ tên + đường dẫn cục bộ, không rời máy);
+# trong 90 ngày, cụm/mục nằm ở đó không còn bị đề xuất nén (luật + bộ lọc verdict AI) và repo/mục lớn chứa nó không còn lên danh sách ứng viên.
+$script:RgRestoreFeedbackDays = 90
+function Get-RgRestoreFeedbackPath { return (Join-Path (Initialize-RgHome) 'state\restore-feedback.json') }
+function Read-RgRestoreFeedback {
+    $p = Get-RgRestoreFeedbackPath
+    if (-not (Test-Path -LiteralPath $p)) { return @() }
+    try { $j = ConvertFrom-Json (Read-RgFileShared $p); return @($j.entries | ForEach-Object { $_ }) } catch { return @() }
+}
+function Add-RgRestoreFeedback($Rec, $Now = $null) {
+    try {
+        if ($null -eq $Now) { $Now = Get-Date }
+        $orig = ([string]$Rec.original).TrimEnd('\'); if (-not $orig) { return }
+        $folder = if ([bool]$Rec.isFile) { Split-Path $orig -Parent } else { $orig }
+        if (-not $folder) { return }
+        $key = $folder.ToLowerInvariant()
+        $stamp = ([datetime]$Now).ToString('yyyy-MM-dd HH:mm:ss')
+        $all = @(Read-RgRestoreFeedback); $hit = $null
+        foreach ($e in $all) { if ([string]$e.path -eq $key) { $hit = $e; break } }
+        if ($hit) { $hit.count = [int]$hit.count + 1; $hit.lastTs = $stamp; $hit.name = (Split-Path $orig -Leaf) }
+        else { $all += [pscustomobject][ordered]@{ path = $key; name = (Split-Path $orig -Leaf); folder = (Split-Path $folder -Leaf); kind = [string]$Rec.kind; count = 1; firstTs = $stamp; lastTs = $stamp } }
+        $all = @($all | Sort-Object { [string]$_.lastTs } -Descending | Select-Object -First 200)
+        Write-RgFileAtomic (Get-RgRestoreFeedbackPath) (ConvertTo-Json -InputObject ([ordered]@{ v = 1; entries = $all }) -Depth 4 -Compress)
+    } catch { Write-RgLog 'restore-feedback-error' @{ error = [string]$_.Exception.Message } }
+}
+# Mục phản hồi còn hiệu lực khớp với $Path. Cụm (một thư mục): trùng thư mục hoặc nằm dưới thư mục đã khôi phục. -TwoWay (repo/mục lớn): cũng khớp khi mục khôi phục nằm TRONG $Path.
+function Find-RgRestoreFeedback([string]$Path, [switch]$TwoWay, $Now = $null) {
+    if (-not $Path) { return $null }
+    if ($null -eq $Now) { $Now = Get-Date }
+    $cut = ([datetime]$Now).AddDays(-$script:RgRestoreFeedbackDays).ToString('yyyy-MM-dd HH:mm:ss')
+    $p = $Path.TrimEnd('\').ToLowerInvariant()
+    foreach ($e in @(Read-RgRestoreFeedback)) {
+        if ([string]$e.lastTs -lt $cut) { continue }
+        $f = [string]$e.path
+        if ($p -eq $f -or $p.StartsWith($f + '\')) { return $e }
+        if ($TwoWay -and $f.StartsWith($p + '\')) { return $e }
+    }
+    return $null
+}
+function Get-RgRestoreFeedbackReason($Fb) {
+    $d = ''; try { $d = ([datetime][string]$Fb.lastTs).ToString('dd/MM') } catch { }
+    return "Bạn đã khôi phục $([string]$Fb.name) từ bản nén ngày $d nên Resource Guard không đề xuất nén ở đây nữa."
+}
+
 # Giải nén một bản do tool tạo về ĐÚNG chỗ cũ. Chỉ nhận id trong archives.json; không ghi đè gì có sẵn; chống zip-slip.
 function Restore-RgArchive([string]$Id) {
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
@@ -365,6 +412,7 @@ function Restore-RgArchive([string]$Id) {
     } catch { if ($jid) { Close-RgJournal $jid 'failed' ([string]$_.Exception.Message) }; throw } finally { $rs.Dispose() }
     Close-RgJournal $jid 'done' "restored $($rec.bytes) bytes" ([long]$rec.bytes)
     Set-RgArchiveRestored $Id
+    Add-RgRestoreFeedback $rec   # E2.3: khôi phục = tín hiệu giảm đề xuất nén ở chỗ này
     Write-RgLog 'archive-restored' ([ordered]@{ id = $Id; original = $orig })
     return $rec
 }

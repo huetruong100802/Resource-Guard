@@ -32,7 +32,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Acceptance-Agents.
 
 ### Bẫy khi chạy test
 
-- Server giữ mutex toàn máy `Local\ResourceGuardWatcher`. Nếu một server Resource Guard đang chạy (kể cả sandbox), nhóm `[api]` bị 403/stale: chạy `.\rg.ps1 stop` trước, và chỉ dừng đúng PID mình tạo, không kill theo tên.
+- Server giữ mutex `Local\ResourceGuardWatcher`; khi đặt `AGENT_RESOURCE_HOME` (test, demo) tên mutex có hậu tố băm thư mục đó nên server sandbox không đụng server thật, nhưng hai server cùng thư mục dữ liệu vẫn loại trừ nhau. Server thật đang chạy không còn làm nhóm `[api]` bị 403; vẫn chỉ dừng đúng PID mình tạo, không kill theo tên. Khi kill từ Git Bash, `taskkill /PID` bị MSYS đổi đường dẫn: gọi qua file `.ps1`.
 - Test chạy trong sandbox `%TEMP%\rg-test-*` với `AGENT_RESOURCE_HOME` riêng. Khi kiểm tay UI cũng phải dùng `AGENT_RESOURCE_HOME` riêng và config trỏ tempRoot/workspace/cache giả; không bao giờ dọn dữ liệu thật của người dùng.
 - Trong test đừng gán lại biến dùng chung `$cache`, `$ws`, `$tmp`, `$home_`. Tiến trình thử phải ở mức ưu tiên Normal (runner CI chạy dưới Normal).
 - `Documents`/`Desktop` nằm trong `protected.segments` mặc định nên fixture phải dùng thư mục khác.
@@ -44,13 +44,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Acceptance-Agents.
 - Mọi `*.ps1` là UTF-8 **BOM + CRLF** (`.gitattributes` ép CRLF cho `*.ps1`, `*.cmd`). Không dùng `sed -i` và không viết chữ Việt vào `.ps1` bằng bash heredoc. Sửa bằng công cụ Edit.
 - `ui/*.js|css|html` là LF, không BOM. `README.md`, `docs/TECHNOTE.md`, `plan-*.md` là CRLF; Edit giữ nguyên CRLF.
 - `.gitattributes` đánh dấu `tests/`, `.github/`, `plan-*.md`, `docs/mockup/` là `export-ignore`: không vào gói release (`git archive`). Số phiên bản ở file `VERSION`; ghi thay đổi vào `CHANGELOG.md`.
-- `docs/img/*.png` là ảnh giao diện cũ; vài ảnh bị `.gitignore` vì lộ tên tài khoản Windows. Đừng tự tạo hay thay ảnh.
+- `docs/img/`: `demo.gif`/`demo.webm`/`health*.png`/`day.png` do `rg demo` quay bằng Edge headless (CDP) trên dữ liệu giả; trang Ổ đĩa và Tổng quan của demo vẫn quét/đọc máy thật nên KHÔNG chụp (lộ `Users\<tên>`, tên tiến trình). Trước khi thêm ảnh, kiểm `innerText` không chứa tên tài khoản Windows/`AppData`/`rg-demo`. Vài ảnh cũ bị `.gitignore` vì lộ tên tài khoản; đừng đổi ảnh cũ nếu không được yêu cầu.
 
 ## Bẫy PowerShell 5.1
 
 - `ConvertFrom-Json '[]'` trả `$null`; JSON mảng trả về một đối tượng: luôn `| ForEach-Object { $_ }` trước khi `@()` hay đếm.
 - `[math]::Max(0, <long>)` chọn Int32: dùng `0L`. Tham số trùng tên biến script che biến ngoài. `Get-Content` cần `-Encoding UTF8`.
 - `[IO.File]::Replace` luôn lỗi trên 5.1: ghi file atomic đi qua hàm trong `rg-common.ps1`.
+- Shell cha là pwsh 7 (như Claude Code) làm `PSModulePath` rò sang `powershell.exe` 5.1 và `Get-Acl`/`Get-ScheduledTask` lỗi âm thầm; `rg-common.ps1` đã làm sạch biến này và đọc chủ sở hữu bằng .NET. Đừng thêm cmdlet từ module không nạp sẵn (Security, ScheduledTasks...) mà không có đường dự phòng.
 - Shim npm (`claude.cmd`) không chạy thẳng với `UseShellExecute = false`: dùng `Resolve-RgCli`.
 - Đọc file mà tiến trình khác có thể đang ghi thì dùng `Read-RgFileShared`.
 
@@ -69,6 +70,10 @@ Một watcher đơn luồng (`scripts/rg-server.ps1`, chạy nền, mutex toàn 
 
 Bất biến an toàn không được nới: tự dọn mặc định tắt; file cá nhân không bao giờ tự xoá; agent không bao giờ gỡ bảo vệ hay nới policy (chỉ được *thêm* bảo vệ có thời hạn 30 ngày); POST bắt buộc `X-RG-Client: ui` và kiểm `Host`.
 
+- **Chẩn đoán dài hạn** (plan-experience): `rg-longterm.ps1` (rollup/changes/disk-history/task-peaks) → `rg-symptoms.ps1` (12 bộ dò tất định, `Get-RgFindings`) → `rg-diagnosis.ps1` (ca bệnh `cases.json`, vòng chẩn đoán có công cụ `Invoke-RgDiagnosis`, bộ lọc `ConvertTo-RgSafeDiagnosis`, theo dõi sau điều trị) → `rg-health.ps1` (hồ sơ 30/90/180 ngày, bản tin tuần, ô hỏi) → `rg-timeline.ps1` (dòng thời gian, thẻ giá trị). Chỉ job `rg-diagnose.ps1` do người dùng bấm được gọi AI; tick, server và job dò không bao giờ gọi. `Send-Json` dùng `-Depth 10` vì ca bệnh lồng sâu (depth thấp biến mảng thành chuỗi `@{...}`). Preflight build/test ước tính RAM theo `task-peaks` của chính dự án (`Get-RgTaskEstimate`, cần cwd). Khôi phục bản nén ghi `restore-feedback.json` và giảm đề xuất nén ở thư mục đó 90 ngày.
+- **Demo**: `rg demo [bệnh]` (`scripts/rg-demo.ps1`, dữ liệu giả ở `scripts/rg-demo-data.ps1`; `tests/fixtures/Diseases.ps1` chỉ dot-source file này vì `tests/` không vào gói release). Dữ liệu ở `%TEMP%\rg-demo-*`, config trỏ thư mục giả; `rg demo stop` chỉ xoá thư mục tên `rg-demo-*` trực tiếp dưới TEMP. Test dùng `RG_DEMO_POINTER` để không đụng con trỏ của người dùng.
+- Trong `.ps1` đừng dùng dấu nháy cong “ ” trong chuỗi: PowerShell coi chúng là dấu nháy thật.
+
 ## Khi sửa prompt gửi cho AI
 
 Prompt nằm trong `Get-RgAgentPrompt` và `Invoke-RgClusterAgentEval` (`scripts/rg-agent.ps1`), schema ngay bên trên chúng. Các câu “CHỈ”/“KHÔNG”/“phải là keep” có hậu xử lý tương ứng trong code; nếu đổi prompt thì đổi cả bộ lọc và test (`Acceptance*.ps1`) cùng lúc. Lệnh `claude` chạy với cwd `state\agent-cwd` ngoài repo nên file này không bị nạp vào các lượt đánh giá.
@@ -76,4 +81,5 @@ Prompt nằm trong `Get-RgAgentPrompt` và `Invoke-RgClusterAgentEval` (`scripts
 ## Tài liệu và nguồn sự thật
 
 - `docs/TECHNOTE.md`: kiến trúc, API, chính sách, bẫy. `README.md`: người dùng cuối. `docs/ui-yeu-cau-va-quyet-dinh.md`: quyết định UI và số đo hook thật.
-- `plan-ux-impact.md`, `plan-automation.md`, `plan-product.md`: kế hoạch có checkbox và nhật ký bàn giao; xem ở đó trước khi làm tiếp một hạng mục.
+- `plan-experience.md`: kế hoạch **đang làm** (chẩn đoán dài hạn có AI, onboarding theo dự án, preflight dự đoán) kèm mong muốn của người dùng và quyết định đang chờ; đọc file này trước tiên.
+- `plan-ux-impact.md`, `plan-automation.md`, `plan-product.md`: kế hoạch đã xong, có checkbox và nhật ký bàn giao; tra cứu khi đụng hạng mục cũ.

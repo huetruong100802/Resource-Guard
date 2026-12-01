@@ -394,14 +394,14 @@ try {
     Set-Content (Join-Path $home_ 'config.json') (ConvertTo-Json $cfg -Depth 8) -Encoding UTF8
     function AgeF([string]$P, [int]$D) { $t = (Get-Date).AddDays(-$D); $i = Get-Item -LiteralPath $P -Force; $i.LastWriteTime = $t; $i.LastAccessTime = $t }
     function MkF([string]$P, [int]$Bytes, [int]$Days) { NewFile $P $Bytes; AgeF $P $Days }
-    1..25 | ForEach-Object { MkF (Join-Path $dlI ('d{0:d3}.xlsx' -f $_)) 1KB 120 }
+    1..25 | ForEach-Object { MkF (Join-Path $dlI ('d{0:d3}.csv' -f $_)) 1KB 120 }
     1..4 | ForEach-Object { $f = Join-Path $dlI ("setup$_.exe"); MkF $f 2KB 45; Set-Content -LiteralPath $f -Stream 'Zone.Identifier' -Value "[ZoneTransfer]`r`nZoneId=3" -Encoding Ascii; AgeF $f 45 }
     1..2 | ForEach-Object { MkF (Join-Path $dlI "note$_.pdf") 1KB 100 }
     1..6 | ForEach-Object { MkF (Join-Path $docI "recent$_.docx") 1KB 5 }
     1..3 | ForEach-Object { MkF (Join-Path $hidI "data$_.db") 1100000 200 }
     MkF (Join-Path $hidI 'tiny.db') 100 200
     1..3 | ForEach-Object { MkF (Join-Path $docI "repo1\src$_.docx") 1KB 120 }; [void](New-Item -ItemType Directory -Force -Path (Join-Path $docI 'repo1\.git'))
-    1..3 | ForEach-Object { MkF (Join-Path $docI "proj\node_modules\m$_.xlsx") 1KB 120 }
+    1..3 | ForEach-Object { MkF (Join-Path $docI "proj\node_modules\m$_.csv") 1KB 120 }
     [IO.File]::WriteAllText((Join-Path $dlI 'secret.dat'), 'SECRET-CONTENT-MARKER'); AgeF (Join-Path $dlI 'secret.dat') 100
 
     $inv = Invoke-RgInventoryBuild (Get-RgConfig)
@@ -414,8 +414,8 @@ try {
 
     $cl = @(New-RgClusters $inv (Get-RgConfig))
     $sheet = @($cl | Where-Object { $_.kind -eq 'sheet' -and $_.rootLabel -eq 'Downloads' })[0]
-    Assert ($sheet -and $sheet.count -eq 25 -and $sheet.ext -eq 'xlsx' -and $sheet.ageDays -ge 119 -and $sheet.ageBucket -eq 'quarter' -and $sheet.clusterId -match '^[0-9a-f]{12}$' -and -not $sheet.protected) 'cụm: 25 file xlsx ở Downloads -> ĐÚNG MỘT cụm (họ sheet, bậc tuổi quý)'
-    Assert ($sheet.label -match '25 tệp bảng tính \(xlsx\) trong Downloads' -and $sheet.label -match 'chưa đụng 1\d\d ngày' -and @($sheet.sample).Count -le 5) 'cụm: nhãn dễ đọc ("25 tệp bảng tính (xlsx) trong Downloads, … chưa đụng N ngày"), mẫu ≤ 5 tên'
+    Assert ($sheet -and $sheet.count -eq 25 -and $sheet.ext -eq 'csv' -and $sheet.ageDays -ge 119 -and $sheet.ageBucket -eq 'quarter' -and $sheet.clusterId -match '^[0-9a-f]{12}$' -and -not $sheet.protected) 'cụm: 25 file csv ở Downloads -> ĐÚNG MỘT cụm (họ sheet, bậc tuổi quý)'
+    Assert ($sheet.label -match '25 tệp bảng tính \(csv\) trong Downloads' -and $sheet.label -match 'chưa đụng 1\d\d ngày' -and @($sheet.sample).Count -le 5) 'cụm: nhãn dễ đọc ("25 tệp bảng tính (csv) trong Downloads, … chưa đụng N ngày"), mẫu ≤ 5 tên'
     $cl2 = @(New-RgClusters $inv (Get-RgConfig))
     Assert (@($cl2 | Where-Object { $_.clusterId -eq $sheet.clusterId }).Count -eq 1 -and $sheet.verdictKey -eq (@($cl2 | Where-Object { $_.clusterId -eq $sheet.clusterId })[0]).verdictKey) 'clusterId và verdictKey ổn định giữa hai lần gom'
     $inst = @($cl | Where-Object { $_.kind -eq 'installer' })[0]
@@ -436,6 +436,9 @@ try {
     Assert ((@($withV | Where-Object { $_.clusterId -eq $hid.clusterId })[0]).actionable -eq $false -and (@($withV | Where-Object { $_.clusterId -eq $sheet.clusterId })[0]).actionable -eq $true) 'actionable: cụm góc khuất không bao giờ; cụm bảng tính cũ thì có'
     Assert (@($withV | Where-Object { $script:RgPersonalFamilies -contains $_.kind -and $_.verdict -eq 'clean' }).Count -eq 0) 'luật không bao giờ đề xuất xoá file cá nhân'
 
+    $xlC = [pscustomobject]@{ clusterId = 'b2b2b2b2b2b2'; kind = 'sheet'; ext = 'xlsx'; ageDays = 200; reportOnly = $false; protected = $false; count = 30; webCount = 0; totalBytes = 50MB }
+    $vXl = Get-RgRuleVerdict $xlC $cfgNow
+    Assert ($vXl.verdict -eq 'keep' -and $vXl.reason -match 'nén sẵn') 'luật E0.3: cụm xlsx cũ (lợi ích nén < 10%) -> keep, không đề xuất nén'
     # bộ lọc verdict của agent
     $reasonWithPath = "xem $env:USERPROFILE\Downloads"
     $raw = @(
@@ -451,6 +454,10 @@ try {
     Assert ($byId[$sheet.clusterId].verdict -eq 'compress' -and $byId[$sheet.clusterId].reason -notmatch [regex]::Escape($env:USERPROFILE)) 'agent: "clean" cho file cá nhân bị hạ thành "compress"; đường dẫn tài khoản bị che trong lý do'
     Assert ($byId[$inst.clusterId].verdict -eq 'clean' -and $byId[$inst.clusterId].source -eq 'agent') 'agent: "promote-auto" bị bỏ, trở về verdict của luật (agent không tự cấp quyền tự động)'
     Assert ($byId[$hid.clusterId].verdict -eq 'keep' -and $byId[$recent.clusterId].verdict -eq 'keep') 'agent: cụm góc khuất luôn keep; cụm mới dùng không nén được'
+    $zipC = [pscustomobject]@{ clusterId = 'a1a1a1a1a1a1'; kind = 'archive'; ext = 'zip'; ageDays = 200; reportOnly = $false; protected = $false; count = 5; webCount = 0; totalBytes = 100MB }
+    $sfZ = ConvertTo-RgSafeVerdicts @([pscustomobject]@{ clusterId = 'a1a1a1a1a1a1'; verdict = 'clean'; reason = 'xoá zip'; confidence = 'high' }, [pscustomobject]@{ clusterId = 'a1a1a1a1a1a1'; verdict = 'compress'; reason = 'nén zip'; confidence = 'high' }) @($zipC) $cfgNow
+    Assert (@($sfZ.verdicts).Count -eq 2 -and @($sfZ.verdicts | Where-Object { $_.verdict -ne 'keep' }).Count -eq 0) 'agent: clean/compress cho cụm file nén về keep (không nén một file zip)'
+    Assert ((Get-RgCompressRatio 'xlsx' 'sheet') -lt 0.1 -and (Get-RgCompressRatio 'csv' 'sheet') -ge 0.5 -and (Get-RgCompressRatio 'zip' 'archive') -eq 0 -and (Get-RgCompressRatio 'mp4' 'video') -eq 0) 'ước tính nén theo đuôi: xlsx gần 0, csv cao, zip/video bằng 0'
 
     # cache verdict theo verdictKey
     $vcache = @{}; $vcache[[string]$sheet.verdictKey] = [pscustomobject]@{ verdict = 'keep'; reason = 'agent bảo giữ'; confidence = 'high'; ts = (Get-Date).ToUniversalTime().ToString('o') }
@@ -462,36 +469,36 @@ try {
     Save-RgVerdictCache @{ 'aaaaaaaaaaaa' = [pscustomobject]@{ verdict = 'keep'; reason = 'x'; confidence = 'low'; ts = (Get-Date).ToUniversalTime().ToString('o') } }
     Assert ((Read-RgVerdictCache).ContainsKey('aaaaaaaaaaaa') -and (Test-Path (Join-Path $home_ 'state\verdicts.json'))) 'state\verdicts.json ghi/đọc lại được'
     Remove-Item (Join-Path $home_ 'state\verdicts.json') -Force
-    $touched = Get-Item -LiteralPath (Join-Path $dlI 'd001.xlsx'); $touched.LastWriteTime = (Get-Date).AddDays(-119)
+    $touched = Get-Item -LiteralPath (Join-Path $dlI 'd001.csv'); $touched.LastWriteTime = (Get-Date).AddDays(-119)
     $clT = @(New-RgClusters (Invoke-RgInventoryBuild (Get-RgConfig)) (Get-RgConfig))
     Assert ((@($clT | Where-Object { $_.kind -eq 'sheet' -and $_.rootLabel -eq 'Downloads' })[0]).verdictKey -ne $sheet.verdictKey) 'verdictKey đổi khi nội dung cụm đổi (mtime mới nhất đổi) -> verdict cũ tự hết hiệu lực'
-    AgeF (Join-Path $dlI 'd001.xlsx') 120
+    AgeF (Join-Path $dlI 'd001.csv') 120
 
     # payload gửi agent: không đường dẫn, không tên file
     $pl = New-RgClusterAgentPayload $cl (Get-RgConfig)
     $plJson = ConvertTo-Json -InputObject $pl -Depth 5 -Compress
-    Assert (@($pl.clusters).Count -ge 2 -and $plJson -match $sheet.clusterId -and $plJson -notmatch 'rg-auto-' -and $plJson -notmatch '[A-Za-z]:\\\\' -and $plJson -notmatch 'd001\.xlsx' -and $plJson -notmatch 'secret') 'payload agent: có clusterId + metadata, KHÔNG có đường dẫn đầy đủ hay tên file'
+    Assert (@($pl.clusters).Count -ge 2 -and $plJson -match $sheet.clusterId -and $plJson -notmatch 'rg-auto-' -and $plJson -notmatch '[A-Za-z]:\\\\' -and $plJson -notmatch 'd001\.csv' -and $plJson -notmatch 'secret') 'payload agent: có clusterId + metadata, KHÔNG có đường dẫn đầy đủ hay tên file'
     Assert ($plJson -notmatch $hid.clusterId) 'payload agent: cụm chỉ-báo-cáo (góc khuất) không được gửi'
     Assert (@((New-RgClusterAgentPayload $cl (Get-RgConfig) -MaxClusters 1).clusters).Count -eq 1) 'payload agent: tôn trọng ngân sách số cụm'
 
     # vùng bảo vệ: cụm biến mất khi thư mục được giữ
-    1..4 | ForEach-Object { MkF (Join-Path $dlI "keepme\k$_.xlsx") 1KB 120 }
+    1..4 | ForEach-Object { MkF (Join-Path $dlI "keepme\k$_.csv") 1KB 120 }
     $invK = Invoke-RgInventoryBuild (Get-RgConfig)
     Assert (@(New-RgClusters $invK (Get-RgConfig) | Where-Object { $_.root -like '*keepme' }).Count -eq 1) 'trước khi giữ: thư mục keepme có một cụm'
     Assert (Add-RgAgentKeep (Join-Path $dlI 'keepme') 'test giữ' 'high') 'Add-RgAgentKeep ok'
     Assert (@(New-RgClusters $invK (Get-RgConfig) | Where-Object { $_.root -like '*keepme' }).Count -eq 0 -and $script:RgClusterMinor.protectedSkipped -ge 4) 'sau khi giữ: không còn cụm, file bị bỏ qua được đếm'
     Remove-Item (Join-Path $home_ 'state\agent-keep.json') -Force -ErrorAction SilentlyContinue
-    1..4 | ForEach-Object { MkF (Join-Path $dlI "Documents\p$_.xlsx") 1KB 120 }   # thư mục tên "Documents" nằm trong vùng bảo vệ mặc định (protected.segments)
+    1..4 | ForEach-Object { MkF (Join-Path $dlI "Documents\p$_.csv") 1KB 120 }   # thư mục tên "Documents" nằm trong vùng bảo vệ mặc định (protected.segments)
     $clP = @(New-RgClusters (Invoke-RgInventoryBuild (Get-RgConfig)) (Get-RgConfig))
     Assert (@($clP | Where-Object { $_.root -like '*\Documents' }).Count -eq 0 -and $script:RgClusterMinor.protectedSkipped -ge 4) 'vùng bảo vệ mặc định (Documents/Desktop...) thắng: không thành cụm, chỉ được đếm'
     Remove-Item (Join-Path $dlI 'Documents') -Recurse -Force
 
     # blocker 'cluster-file'
-    $bf = Join-Path $dlI 'd002.xlsx'
+    $bf = Join-Path $dlI 'd002.csv'
     $itOk = New-RgItem -Kind 'cluster-file' -Action 'delete' -Level 2 -Path $bf -SizeBytes 1KB -AgeDays 120
     Assert ($null -eq (Get-RgDeleteBlocker $itOk (Get-RgConfig))) "blocker: file đủ tuổi dưới gốc kiểm kê -> được phép"
-    MkF (Join-Path $dlI 'fresh.xlsx') 1KB 2
-    Assert ((Get-RgDeleteBlocker (New-RgItem -Kind 'cluster-file' -Action 'delete' -Level 2 -Path (Join-Path $dlI 'fresh.xlsx') -SizeBytes 1KB) (Get-RgConfig)) -match 'touched within') 'blocker: file mới dùng trong 30 ngày bị chặn'
+    MkF (Join-Path $dlI 'fresh.csv') 1KB 2
+    Assert ((Get-RgDeleteBlocker (New-RgItem -Kind 'cluster-file' -Action 'delete' -Level 2 -Path (Join-Path $dlI 'fresh.csv') -SizeBytes 1KB) (Get-RgConfig)) -match 'touched within') 'blocker: file mới dùng trong 30 ngày bị chặn'
     Assert ((Get-RgDeleteBlocker (New-RgItem -Kind 'cluster-file' -Action 'delete' -Level 2 -Path (Join-Path $hidI 'data1.db') -SizeBytes 1KB) (Get-RgConfig)) -match 'outside the inventory roots') 'blocker: file ở góc khuất (AppData) bị chặn'
     Assert ((Get-RgDeleteBlocker (New-RgItem -Kind 'cluster-file' -Action 'delete' -Level 2 -Path $dlI -SizeBytes 1KB) (Get-RgConfig)) -match 'not a regular file') 'blocker: thư mục không được xoá như một cụm'
     Assert ((Get-RgItemReceipt $itOk (Get-RgConfig)).regen -eq 'restore-zip') 'biên lai cho cluster-file: khôi phục bằng bản zip'
@@ -502,7 +509,7 @@ try {
     $rep = Get-RgAssistantReport (Get-RgConfig)
     $repS = @($rep.clusters | Where-Object { $_.clusterId -eq $sheet.clusterId })[0]
     Assert ($rep.scanned -and -not $rep.stale -and $repS.verdict -eq 'compress' -and $repS.actionable -and $repS.gainBytes -gt 0 -and $rep.summary.compress -ge 1 -and $rep.summary.clean -ge 1) 'báo cáo: verdict, actionable, ước tính giải phóng, tổng hợp theo verdict'
-    Assert (-not ($repS.PSObject.Properties['files']) -and [regex]::Matches((ConvertTo-Json -InputObject $rep -Depth 6 -Compress), 'd\d{3}\.xlsx').Count -le 5) 'báo cáo KHÔNG chứa danh sách từng file (25 file xlsx -> tối đa 5 tên mẫu)'
+    Assert (-not ($repS.PSObject.Properties['files']) -and [regex]::Matches((ConvertTo-Json -InputObject $rep -Depth 6 -Compress), 'd\d{3}\.csv').Count -le 5) 'báo cáo KHÔNG chứa danh sách từng file (25 file csv -> tối đa 5 tên mẫu)'
     Assert ((Add-RgDismissed $inst.clusterId) -and @((Get-RgAssistantReport (Get-RgConfig)).clusters | Where-Object { $_.clusterId -eq $inst.clusterId }).Count -eq 0) 'Để sau: cụm bị ẩn khỏi báo cáo'
     Remove-Item (Join-Path $home_ 'state\assistant-dismissed.json') -Force
 
@@ -512,14 +519,14 @@ try {
         return [pscustomobject]@{ code = $p.ExitCode; job = (Get-RgJobState 'cleanup.progress.json'); last = $(try { ConvertFrom-Json (Get-Content (Join-Path $home_ 'state\cleanup-last.json') -Raw -Encoding UTF8) } catch { $null }) }
     }
     $ra = RunAct $sheet.clusterId 'clean'
-    Assert ($ra.code -eq 1 -and $ra.job.status -eq 'error' -and $ra.job.message -match 'File cá nhân' -and (Test-Path (Join-Path $dlI 'd003.xlsx'))) 'act: xoá thẳng cụm file cá nhân bị từ chối, file nguyên vẹn'
+    Assert ($ra.code -eq 1 -and $ra.job.status -eq 'error' -and $ra.job.message -match 'File cá nhân' -and (Test-Path (Join-Path $dlI 'd003.csv'))) 'act: xoá thẳng cụm file cá nhân bị từ chối, file nguyên vẹn'
     $rh = RunAct $hid.clusterId 'compress'
     Assert ($rh.code -eq 1 -and $rh.job.message -match 'chỉ để báo cáo' -and (Test-Path (Join-Path $hidI 'data1.db'))) 'act: cụm góc khuất bị từ chối, file nguyên vẹn'
     $rb = RunAct 'ffffffffffff' 'compress'
     Assert ($rb.code -eq 1 -and $rb.job.message -match 'không còn') 'act: clusterId không tồn tại -> từ chối'
     $rc = RunAct $sheet.clusterId 'compress'
     $zips = @(Get-ChildItem -LiteralPath $dlI -Filter 'd0*.zip' -ErrorAction SilentlyContinue)
-    Assert ($rc.code -eq 0 -and $rc.job.status -eq 'done' -and $zips.Count -eq 25 -and @(Get-ChildItem -LiteralPath $dlI -Filter 'd0*.xlsx').Count -eq 0) 'act compress: 25 file được nén zip có xác minh, bản gốc xoá'
+    Assert ($rc.code -eq 0 -and $rc.job.status -eq 'done' -and $zips.Count -eq 25 -and @(Get-ChildItem -LiteralPath $dlI -Filter 'd0*.csv').Count -eq 0) 'act compress: 25 file được nén zip có xác minh, bản gốc xoá'
     Assert (@($rc.last.results | Where-Object { $_.outcome -eq 'done' }).Count -eq 25 -and $rc.last.clusterId -eq $sheet.clusterId -and $rc.last.freedBytes -ge 0) 'act: cleanup-last.json ghi kết quả từng tệp'
     $jall = @(Read-RgJournal)
     $jInt = @($jall | Where-Object { $_.kind -eq 'cluster-file' -and $_.phase -eq 'intent' })
@@ -532,7 +539,7 @@ try {
     Assert ($rs -and (Test-Path -LiteralPath ([string]$one.original))) 'khôi phục một tệp đã nén: bản gốc trở lại'
     $rcl = RunAct $inst.clusterId 'clean'
     Assert ($rcl.code -eq 0 -and @(Get-ChildItem -LiteralPath $dlI -Filter 'setup*.exe').Count -eq 0) 'act clean: bộ cài (không phải file cá nhân) xoá thẳng được'
-    Assert ((Test-Path (Join-Path $dlI 'fresh.xlsx')) -and (Test-Path (Join-Path $dlI 'secret.dat')) -and @(Get-ChildItem -LiteralPath $docI -Filter 'recent*.docx').Count -eq 6) 'act không đụng file ngoài cụm (file mới, file khác, cụm mới dùng)'
+    Assert ((Test-Path (Join-Path $dlI 'fresh.csv')) -and (Test-Path (Join-Path $dlI 'secret.dat')) -and @(Get-ChildItem -LiteralPath $docI -Filter 'recent*.docx').Count -eq 6) 'act không đụng file ngoài cụm (file mới, file khác, cụm mới dùng)'
 
     # =====================================================================
     Write-Host "`n[A6] Server có số liệu từ request đầu; /api/health, /api/effect"
@@ -595,7 +602,9 @@ try {
         Stop-Process -Id $h3.Id -Force -ErrorAction SilentlyContinue
 
         # --- D5 qua HTTP: quét kiểm kê, báo cáo, Để sau, hành động theo clusterId ---
-        1..25 | ForEach-Object { MkF (Join-Path $dlI ('n{0:d3}.xlsx' -f $_)) 1KB 130 }
+        # Bước khôi phục ở trên đã ghi phản hồi khôi phục cho chính Downloads giả này (E2.3: thôi đề xuất nén ở đó); xoá để kiểm luật nén thuần.
+        Remove-Item -LiteralPath (Get-RgStatePath 'restore-feedback.json') -Force -ErrorAction SilentlyContinue
+        1..25 | ForEach-Object { MkF (Join-Path $dlI ('n{0:d3}.csv' -f $_)) 1KB 130 }
         1..4 | ForEach-Object { MkF (Join-Path $dlI "inst$_.exe") 2KB 60 }
         Assert ((Post '/api/assistant/scan' @{} $false).code -eq 403) 'api assistant: thiếu X-RG-Client -> 403'
         $sc = Post '/api/assistant/scan' @{}
@@ -607,7 +616,7 @@ try {
             $rs1 = if ($rp.json) { @($rp.json.report.clusters | Where-Object { $_.kind -eq 'sheet' -and $_.rootLabel -eq 'Downloads' -and $_.count -ge 25 })[0] } else { $null }
             if ($rs1 -and $rp.json.scan.status -eq 'done') { break }
         }
-        Assert ($rp.code -eq 200 -and $rp.json.report.scanned -and $rs1 -and $rs1.verdict -eq 'compress' -and $rs1.actionable) 'GET /api/assistant/report: có cụm bảng tính ở Downloads với verdict compress'
+        Assert ($rp.code -eq 200 -and $rp.json.report.scanned -and $rs1 -and $rs1.verdict -eq 'compress' -and $rs1.actionable) ('GET /api/assistant/report: có cụm bảng tính ở Downloads với verdict compress' + $(if ($rs1) { " (thực tế: verdict=$($rs1.verdict) actionable=$($rs1.actionable) lý do=$($rs1.reason))" } else { ' (không thấy cụm)' }))
         $repText = ConvertTo-Json -InputObject $rp.json.report -Depth 8 -Compress
         Assert ($repText -notmatch [regex]::Escape($sandbox.Replace('\', '\\')) -and $repText -notmatch 'rg-auto-' -and -not $rs1.PSObject.Properties['files'] -and -not $rs1.PSObject.Properties['root']) 'report qua API: không có đường dẫn đầy đủ (JSON đã escape), không có danh sách file'
         $apiInst = @($rp.json.report.clusters | Where-Object { $_.kind -eq 'installer' })[0]
@@ -617,7 +626,7 @@ try {
         else { Assert ($ask.code -eq 400 -and -not $ask.json.ok) 'POST /api/assistant/ask: vắng claude -> 400 kèm giải thích (trợ lý vẫn chạy bằng luật)' }
         Assert ((Post '/api/assistant/act' @{ clusterId = 'xyz'; action = 'compress' }).code -eq 400) 'act API: clusterId sai định dạng -> 400'
         Assert ((Post '/api/assistant/act' @{ clusterId = $rs1.clusterId; action = 'delete' }).code -eq 400) 'act API: hành động ngoài compress/clean -> 400'
-        Assert ((Post '/api/assistant/act' @{ path = (Join-Path $dlI 'n001.xlsx'); action = 'clean' }).code -eq 400) 'act API: gửi đường dẫn thay cho clusterId -> 400 (UI không bao giờ xoá theo đường dẫn)'
+        Assert ((Post '/api/assistant/act' @{ path = (Join-Path $dlI 'n001.csv'); action = 'clean' }).code -eq 400) 'act API: gửi đường dẫn thay cho clusterId -> 400 (UI không bao giờ xoá theo đường dẫn)'
         function WaitCleanup([string]$Prev, [int]$Tries = 120) {   # đợi job MỚI (startedUtc khác lần trước) kết thúc
             $j = $null
             for ($i = 0; $i -lt $Tries; $i++) { Start-Sleep -Milliseconds 500; $j = Get-RgJobState 'cleanup.progress.json'; if ($j -and [string]$j.startedUtc -ne $Prev -and $j.status -ne 'running') { break } }
@@ -626,7 +635,7 @@ try {
         $prevJ = [string](Get-RgJobState 'cleanup.progress.json').startedUtc
         $ac = Post '/api/assistant/act' @{ clusterId = $rs1.clusterId; action = 'clean' }
         $jobS = WaitCleanup $prevJ
-        Assert ($ac.code -eq 200 -and $jobS.status -eq 'error' -and $jobS.message -match 'File cá nhân' -and (Test-Path (Join-Path $dlI 'n001.xlsx'))) 'act API: "clean" trên cụm file cá nhân -> job từ chối, file nguyên vẹn'
+        Assert ($ac.code -eq 200 -and $jobS.status -eq 'error' -and $jobS.message -match 'File cá nhân' -and (Test-Path (Join-Path $dlI 'n001.csv'))) 'act API: "clean" trên cụm file cá nhân -> job từ chối, file nguyên vẹn'
         $prevJ = [string]$jobS.startedUtc
         $ah = Post '/api/assistant/act' @{ clusterId = $apiHid.clusterId; action = 'compress' }
         $jobS = WaitCleanup $prevJ
@@ -637,7 +646,7 @@ try {
         $prevJ = [string]$jobS.startedUtc
         $ac2 = Post '/api/assistant/act' @{ clusterId = $rs1.clusterId; action = 'compress' }
         $jobS = WaitCleanup $prevJ
-        Assert ($ac2.code -eq 200 -and $jobS.status -eq 'done' -and @(Get-ChildItem -LiteralPath $dlI -Filter 'n0*.zip').Count -ge 25 -and @(Get-ChildItem -LiteralPath $dlI -Filter 'n0*.xlsx').Count -eq 0) 'act API: nén cụm -> 25 tệp zip có xác minh, bản gốc được thay'
+        Assert ($ac2.code -eq 200 -and $jobS.status -eq 'done' -and @(Get-ChildItem -LiteralPath $dlI -Filter 'n0*.zip').Count -ge 25 -and @(Get-ChildItem -LiteralPath $dlI -Filter 'n0*.csv').Count -eq 0) 'act API: nén cụm -> 25 tệp zip có xác minh, bản gốc được thay'
 
         # --- E qua HTTP: mức tự chủ, PIN khi nâng L3, hoãn banner, dừng khẩn cấp ---
         $aj = Call '/api/autonomy'

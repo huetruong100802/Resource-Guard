@@ -12,11 +12,12 @@
 #   rg connect [agent]       # cách kết nối một agent (claude, codex, gemini, cursor, vscode...): IN đoạn cấu hình MCP/hook, không tự sửa file. Không tham số: liệt kê agent
 #   rg wrap -Agent X -- lệnh # chạy một lệnh agent bất kỳ trong một phiên được Resource Guard ghi nhận (cho agent không có MCP lẫn hook)
 #   rg mcp                   # chạy MCP server qua stdio (agent tự gọi lệnh này; xem rg connect)
+#   rg demo [bệnh] | stop    # chế độ demo: chạy trên DỮ LIỆU GIẢ trong thư mục tạm (45 ngày lịch sử có sẵn một bệnh) để thử/chụp ảnh; không đụng dữ liệu thật. rg demo stop: dừng và xoá
 #   rg version               # phiên bản
 #   rg panic                 # DỪNG KHẨN CẤP: tắt chính sách tự động + huỷ mọi job nền của Resource Guard (không cần PIN; bật lại cần PIN)
 [CmdletBinding()]
 param(
-    [Parameter(Position = 0)][ValidateSet('start', 'open', 'stop', 'restart', 'status', 'run', 'autostart', 'shortcut', 'path', 'pin', 'hooks', 'panic', 'connect', 'wrap', 'mcp', 'version', 'help')][string]$Command = 'help',
+    [Parameter(Position = 0)][ValidateSet('start', 'open', 'stop', 'restart', 'status', 'run', 'autostart', 'shortcut', 'path', 'pin', 'hooks', 'panic', 'connect', 'wrap', 'mcp', 'demo', 'version', 'help')][string]$Command = 'help',
     [Parameter(Position = 1)][string]$Arg = '',
     [int]$Port = 8765, [switch]$Force, [switch]$NoOpen, [switch]$Desktop, [switch]$Heavy, [string]$Agent = '',
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest = @()
@@ -52,6 +53,14 @@ switch ($Command) {
         if (-not (Test-ShortcutExists)) { 'Mẹo: chạy ".\rg.ps1 shortcut" để có lối tắt "Resource Guard" ở Start Menu, lần sau chỉ cần bấm.' }
     }
     'stop' { & $srv -Stop -Force:$Force }
+    'demo' {
+        $demo = Join-Path $root 'scripts\rg-demo.ps1'
+        if ($Arg -eq 'stop') { & $demo -Stop }
+        else {
+            $dz = if ($Arg) { $Arg } else { 'ram-baseline-rise' }
+            if ($PSBoundParameters.ContainsKey('Port')) { & $demo -Disease $dz -Port $Port -NoOpen:$NoOpen } else { & $demo -Disease $dz -NoOpen:$NoOpen }
+        }
+    }
     'restart' {
         & $srv -Stop -Force:$Force
         if (Get-LiveInfo) { return }   # chưa dừng được (đang dọn dở) thì không chạy lại

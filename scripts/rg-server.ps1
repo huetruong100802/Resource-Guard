@@ -105,7 +105,8 @@ function Send-Bytes($Ctx, [int]$Status, [string]$Type, [byte[]]$Bytes) {
     $r.OutputStream.Write($Bytes, 0, $Bytes.Length); $r.OutputStream.Close()
 }
 function Send-Json($Ctx, $Obj, [int]$Status = 200) {
-    Send-Bytes $Ctx $Status 'application/json; charset=utf-8' ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $Obj -Depth 6 -Compress)))
+    # Depth 10: ca bệnh lồng sâu (cases > ca > latest > evidence > points > điểm); depth thấp làm mảng bị biến thành chuỗi "@{...}"
+    Send-Bytes $Ctx $Status 'application/json; charset=utf-8' ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $Obj -Depth 10 -Compress)))
 }
 
 # Chống DNS-rebinding / CSRF: Host phải là loopback; POST phải có header tuỳ biến (buộc preflight CORS) và Origin (nếu có) cùng gốc.
@@ -177,7 +178,7 @@ function Test-RgJobRunning([string]$File) {
 
 # Job chỉ-đọc (quét ổ, quét ứng viên, agent): huỷ cả cây tiến trình khi thoát. Job ghi (dọn/khôi phục/tự dọn) không bao giờ bị huỷ ở đây.
 function Stop-RgReadOnlyJobs {
-    foreach ($f in @('scan-breakdown.progress.json', 'scan-candidates.progress.json', 'agent.progress.json')) {
+    foreach ($f in @('scan-breakdown.progress.json', 'scan-candidates.progress.json', 'agent.progress.json', 'diagnose.progress.json', 'findings.progress.json')) {
         $j = Get-RgJobState $f
         if (-not ($j -and $j.status -eq 'running' -and $j.pid)) { continue }
         $p = Get-Process -Id ([int]$j.pid) -ErrorAction SilentlyContinue
@@ -226,7 +227,10 @@ function Send-RgSse($Clients, [string]$Text) {
 # ---------- Mở listener ----------
 
 $mutexCreated = $false
-$mutex = New-Object Threading.Mutex($true, 'Local\ResourceGuardWatcher', [ref]$mutexCreated)
+# Tên mutex theo thư mục dữ liệu: server thật (không đặt AGENT_RESOURCE_HOME) giữ tên cũ; server sandbox/demo có tên riêng nên không đụng nhau.
+$mutexName = 'Local\ResourceGuardWatcher'
+if ($env:AGENT_RESOURCE_HOME) { $mutexName += '-' + (Get-RgSha256 ((Initialize-RgHome).ToLowerInvariant())).Substring(0, 10) }
+$mutex = New-Object Threading.Mutex($true, $mutexName, [ref]$mutexCreated)
 if (-not $mutexCreated) { throw 'Một watcher khác (rg-watcher.ps1 / Scheduled Task) đang chạy. Gỡ nó trước: Install-Watcher.ps1 -Uninstall, hoặc dùng trang status.html của nó.' }
 
 $listener = $null
@@ -244,6 +248,8 @@ Write-RgLog 'server-start' ([ordered]@{ pid = $PID; url = $url; mode = (Get-RgPo
 $script:JournalRecovered = @()
 try { $script:JournalRecovered = @(Resolve-RgJournalPending) } catch { Write-RgLog 'journal-resolve-error' ([string]$_) }   # hành động dở từ lần chạy trước (A1)
 $script:RetentionAt = [datetime]::MinValue
+$script:FindingsAt = (Get-Date).AddMinutes(-14)   # ~1 phút sau khi khởi động chạy lượt dò triệu chứng đầu, rồi mỗi 15 phút (D2.4)
+$script:RollupAt = (Get-Date).AddMinutes(-58)   # ~2 phút sau khi server khởi động chạy lượt rollup đầu, rồi mỗi giờ (D1)
 
 Write-Host ''
 Write-Host "  Resource Guard đang chạy (tự dọn: $((Get-RgPolicy).mode))" -ForegroundColor Green
@@ -305,7 +311,11 @@ try {
                     # Hiệu quả của dọn dẹp (A5): GB giải phóng, số mục, số lần khôi phục, ai duyệt; đọc từ journal
                     $ed = 30; $eq = 0
                     if ([int]::TryParse([string]$req.QueryString['days'], [ref]$eq) -and $eq -ge 1) { $ed = [math]::Min(365, $eq) }
-                    Send-Json $ctx (Get-RgEffectMetrics $ed)
+                    $em = Get-RgEffectMetrics $ed
+                    $fbl = @(Read-RgRestoreFeedback | Sort-Object { [string]$_.lastTs } -Descending | Select-Object -First 20 | ForEach-Object { [ordered]@{ name = [string]$_.name; folder = [string]$_.folder; count = [int]$_.count; lastTs = [string]$_.lastTs } })
+                    Add-Member -InputObject $em -NotePropertyName restoreFeedback -NotePropertyValue $fbl -Force   # E2.3: nơi Resource Guard không còn đề xuất nén vì bạn đã khôi phục
+                    Add-Member -InputObject $em -NotePropertyName restoreFeedbackDays -NotePropertyValue $script:RgRestoreFeedbackDays -Force
+                    Send-Json $ctx $em
                 }
                 elseif ($path -eq '/api/health' -and $req.HttpMethod -eq 'GET') {
                     # Sức khoẻ ghi dữ liệu (A1): lỗi ghi file/log/journal và hành động bị ngắt giữa chừng ở lần chạy trước
@@ -485,7 +495,7 @@ try {
                 }
                 elseif ($path -eq '/api/settings' -and $req.HttpMethod -eq 'GET') {
                     $sev = $null; try { $sev = Get-RgEvaluator } catch { }
-                    Send-Json $ctx ([ordered]@{ intervalSec = (Get-RgSettings).intervalSec; minSec = $script:MinIntervalSec; maxSec = $script:MaxIntervalSec; defaultSec = $script:DefaultIntervalSec; thresholds = (Get-RgThresholds); mode = (Get-RgPolicy).mode; agentAvailable = [bool]$sev; evaluator = $(if ($sev) { [ordered]@{ id = $sev.id; label = $sev.label; local = [bool]$sev.local; model = [string]$sev.model } } else { $null }); version = (Get-RgVersion) })
+                    Send-Json $ctx ([ordered]@{ intervalSec = (Get-RgSettings).intervalSec; minSec = $script:MinIntervalSec; maxSec = $script:MaxIntervalSec; defaultSec = $script:DefaultIntervalSec; thresholds = (Get-RgThresholds); mode = (Get-RgPolicy).mode; agentAvailable = [bool]$sev; evaluator = $(if ($sev) { [ordered]@{ id = $sev.id; label = $sev.label; local = [bool]$sev.local; model = [string]$sev.model } } else { $null }); version = (Get-RgVersion); demo = [bool](Test-Path -LiteralPath (Join-Path (Initialize-RgHome) 'state\demo.json')) })
                 }
                 elseif ($path -eq '/api/settings' -and $req.HttpMethod -eq 'POST') {
                     $body = (New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
@@ -691,10 +701,107 @@ try {
                                     why = [string]$_.why; impact = [string]$_.impact; regen = [string]$_.regen; regenHint = [string]$_.regenHint; riskLevel = [string]$_.riskLevel
                                     canArchive =(Test-RgArchivable ([string]$_.kind)) -and ($_.action -eq 'delete')
                                     heldBy = @($_.heldBy | Where-Object { $_ })
+                                    project = $(if ($_.project -and $_.project.name) { [ordered]@{ name = [string]$_.project.name; root = [string]$_.project.root } } else { $null })
                                     setting = $(if ($pol.categories.Contains([string]$_.kind)) { $pol.categories[[string]$_.kind] } else { 'keep' }) }
                             })
                     }
                     Send-Json $ctx ([ordered]@{ finishedUtc = $(if ($cd) { $cd.finishedUtc } else { $null }); seconds = $(if ($cd) { $cd.seconds } else { $null }); maxAgeHours = (Get-RgScanMaxAgeHours); items = $items; progress = (Get-RgJobState 'scan-candidates.progress.json') })
+                }
+                elseif ($path -eq '/api/projects' -and $req.HttpMethod -eq 'GET') {   # E1.2: tổng theo dự án từ lượt quét ứng viên gần nhất (chỉ đọc)
+                    $pol = Get-RgPolicy
+                    $t = Read-RgStateText 'scan-candidates.json'
+                    $cd = $null; if ($t) { try { $cd = ConvertFrom-Json $t } catch { } }
+                    $mapped = @()
+                    if ($cd) {
+                        $mapped = @($cd.items | Where-Object { $_.project -and $_.kind -ne 'process' } | ForEach-Object {
+                                $prot = (Test-RgPathUserProtected ([string]$_.path) $pol) -or [bool](Get-RgAgentKeepMatch ([string]$_.path))
+                                [pscustomobject]@{ kind = $_.kind; action = $_.action; sizeBytes = $_.sizeBytes; needsAdmin = $_.needsAdmin; newestWriteUtc = $_.newestWriteUtc; project = $_.project; protected = $prot }
+                            })
+                    }
+                    $leases = @(); try { $leases = @(Get-RgLeases) } catch { }
+                    Send-Json $ctx ([ordered]@{ finishedUtc = $(if ($cd) { $cd.finishedUtc } else { $null }); maxAgeHours = (Get-RgScanMaxAgeHours); projects = @(Get-RgProjectSummaries $mapped $leases); progress = (Get-RgJobState 'scan-candidates.progress.json') })
+                }
+                elseif ($path -eq '/api/agent-signals' -and $req.HttpMethod -eq 'GET') {   # E1.4: chỉ đọc; thẻ kết nối agent chỉ hiện khi show = true
+                    $lv = $null; $lt = Read-RgStateText 'live.json'; if ($lt) { try { $lv = ConvertFrom-Json $lt } catch { } }
+                    $art = 0L; $ct = Read-RgStateText 'scan-candidates.json'
+                    if ($ct) { try { foreach ($ci in @((ConvertFrom-Json $ct).items)) { if (@('node_modules', 'dotnet-artifact') -contains [string]$ci.kind) { $art += [long]$ci.sizeBytes } } } catch { } }
+                    Send-Json $ctx (Get-RgAgentSignals $lv $art)
+                }
+                elseif ($path -eq '/api/diagnosis' -and $req.HttpMethod -eq 'GET') {   # D2.4: chỉ đọc state\findings.json do job rg-findings.ps1 ghi
+                    $fr = Read-RgFindings
+                    if (-not $fr) { Send-Json $ctx ([ordered]@{ ready = $false; healthLine = 'Chưa có kết quả dò. Resource Guard sẽ dò trong vài phút tới.'; findings = @(); progress = (Get-RgJobState 'findings.progress.json') }) }
+                    else { Send-Json $ctx ([ordered]@{ ready = $true; ts = $fr.ts; dataDays = $fr.dataDays; learning = $fr.learning; remainingDays = $fr.remainingDays; healthLine = (Get-RgHealthLine $fr); findings = @($fr.findings | ForEach-Object { $_ }); dismissed = @($fr.dismissed | ForEach-Object { $_ }); progress = (Get-RgJobState 'findings.progress.json') }) }
+                }
+                elseif ($path -eq '/api/diagnosis/cases' -and $req.HttpMethod -eq 'GET') {   # D3: hồ sơ ca bệnh (chỉ đọc) + hạn mức AI
+                    $dc = Get-RgDiagCfg; $du = Get-RgDiagUsage; $dp = $null
+                    try { $pv = Get-RgDiagnosisProvider; if ($pv) { $dp = [ordered]@{ id = $pv.id; label = $pv.label; local = [bool]$pv.local } } } catch { }
+                    Send-Json $ctx ([ordered]@{ cases = @(Read-RgCases); usage = [ordered]@{ calls = $du.calls; maxCalls = [int]$dc.maxCallsPerDay; costUsd = $du.costUsd; maxCostUsd = [double]$dc.maxCostUsdPerDay }; provider = $dp; progress = (Get-RgJobState 'diagnose.progress.json'); ask = (Read-RgAsk); digest = (Read-RgDigest); settings = (Get-RgHealthSettings); advice = @((Get-RgAdviceCatalog).Values) })
+                }
+                elseif ($path -eq '/api/diagnosis/ask' -and $req.HttpMethod -eq 'POST') {   # người dùng chủ động hỏi AI về một ca; không bao giờ tự gọi
+                    try {
+                        $b = Read-RgBody $req; $fid = [string]$b.id
+                        if ($fid -notmatch '^[a-z0-9-]+\|[^\r\n]{1,120}$') { throw 'Mã ca không hợp lệ.' }
+                        if (-not @(Read-RgCases | Where-Object { [string]$_.fingerprint -eq $fid })) { throw 'Không có ca này.' }
+                        if (Test-RgJobRunning 'diagnose.progress.json') { Send-Json $ctx ([ordered]@{ ok = $true; already = $true }) }
+                        else {
+                            Write-RgFileAtomic (Join-Path (Initialize-RgHome) 'state\diagnose.request.json') (ConvertTo-Json -InputObject ([ordered]@{ id = $fid; force = [bool]$b.force }) -Compress)
+                            Start-RgJob 'rg-diagnose.ps1'; Send-Json $ctx ([ordered]@{ ok = $true })
+                        }
+                    } catch { Send-Json $ctx ([ordered]@{ ok = $false; error = [string]$_.Exception.Message }) 400 }
+                }
+                elseif ($path -eq '/api/diagnosis/treat' -and $req.HttpMethod -eq 'POST') {   # chỉ GHI NHẬN người dùng đã làm theo; hành động thật vẫn qua Invoke-RgAction
+                    try {
+                        $b = Read-RgBody $req; $fid = [string]$b.id
+                        if ($fid -notmatch '^[a-z0-9-]+\|[^\r\n]{1,120}$') { throw 'Mã ca không hợp lệ.' }
+                        $tc = Add-RgTreatment $fid ([string]$b.adviceId) ([string]$b.actionId) 'user'
+                        Send-Json $ctx ([ordered]@{ ok = $true; status = [string]$tc.status })
+                    } catch { Send-Json $ctx ([ordered]@{ ok = $false; error = [string]$_.Exception.Message }) 400 }
+                }
+                elseif ($path -eq '/api/timeline' -and $req.HttpMethod -eq 'GET') {   # E2.2/E5.1: dòng thời gian + thẻ "đã làm gì cho bạn" (chỉ đọc)
+                    $td = 7; $tq = 0; if ([int]::TryParse([string]$req.QueryString['days'], [ref]$tq) -and $tq -ge 1) { $td = [math]::Min(30, $tq) }
+                    $tcases = @(Read-RgCases); $titems = @(Get-RgDayTimeline $td $null $tcases)
+                    Send-Json $ctx ([ordered]@{ days = $td; headline = (Get-RgDayHeadline $titems $tcases); items = $titems; value = (Get-RgValueSummary 30 $null $tcases) })
+                }
+                elseif ($path -eq '/api/health/profile' -and $req.HttpMethod -eq 'GET') {   # D4.2: hồ sơ dài hạn 30/90/180 ngày (chỉ đọc)
+                    $pd = 90; try { $pd = [int]$req.QueryString['days'] } catch { }
+                    Send-Json $ctx (Get-RgLongProfile $pd)
+                }
+                elseif ($path -eq '/api/diagnosis/question' -and $req.HttpMethod -eq 'POST') {   # ô hỏi: người dùng chủ động; câu hỏi chỉ đi qua bộ lọc đường dẫn user
+                    try {
+                        $b = Read-RgBody $req; $qq = ([string]$b.q).Trim()
+                        if ($qq.Length -lt 3 -or $qq.Length -gt 300) { throw 'Câu hỏi cần từ 3 đến 300 ký tự.' }
+                        if (Test-RgJobRunning 'diagnose.progress.json') { Send-Json $ctx ([ordered]@{ ok = $true; already = $true }) }
+                        else { Write-RgFileAtomic (Join-Path (Initialize-RgHome) 'state\diagnose.request.json') (ConvertTo-Json -InputObject ([ordered]@{ question = $qq }) -Compress); Start-RgJob 'rg-diagnose.ps1'; Send-Json $ctx ([ordered]@{ ok = $true }) }
+                    } catch { Send-Json $ctx ([ordered]@{ ok = $false; error = [string]$_.Exception.Message }) 400 }
+                }
+                elseif ($path -eq '/api/diagnosis/digest' -and $req.HttpMethod -eq 'POST') {   # bật/tắt thông báo bản tin, hoặc nhờ AI kể lại
+                    try {
+                        $b = Read-RgBody $req
+                        if ($null -ne $b.notify) { [void](Set-RgHealthSettings ([bool]$b.notify)) }
+                        $busy = [bool]($b.retell -and (Test-RgJobRunning 'diagnose.progress.json'))
+                        if ($b.retell -and -not $busy) { Write-RgFileAtomic (Join-Path (Initialize-RgHome) 'state\diagnose.request.json') (ConvertTo-Json -InputObject ([ordered]@{ digest = $true }) -Compress); Start-RgJob 'rg-diagnose.ps1' }
+                        Send-Json $ctx ([ordered]@{ ok = $true; already = $busy; settings = (Get-RgHealthSettings) })
+                    } catch { Send-Json $ctx ([ordered]@{ ok = $false; error = [string]$_.Exception.Message }) 400 }
+                }
+                elseif ($path -eq '/api/diagnosis/refresh' -and $req.HttpMethod -eq 'POST') {
+                    if (Test-RgJobRunning 'findings.progress.json') { Send-Json $ctx ([ordered]@{ ok = $true; already = $true }) }
+                    else { $script:FindingsAt = Get-Date; Start-RgJob 'rg-findings.ps1'; Send-Json $ctx ([ordered]@{ ok = $true }) }
+                }
+                elseif ($path -eq '/api/diagnosis/normal' -and $req.HttpMethod -eq 'POST') {   # "bình thường với máy tôi": chỉ ẩn cảnh báo, không đụng policy dọn dẹp
+                    try {
+                        $b = Read-RgBody $req
+                        $fid = [string]$b.id
+                        if ($fid -notmatch '^[a-z0-9-]+\|[^\r\n]{1,120}$') { throw 'Mã phát hiện không hợp lệ.' }
+                        if ($b.undo) { Clear-RgNormal $fid }
+                        else {
+                            $fr = Read-RgFindings
+                            $f = @($fr.findings | Where-Object { [string]$_.id -eq $fid })[0]
+                            if (-not $f) { throw 'Không thấy phát hiện này (có thể đã hết hiệu lực).' }
+                            Set-RgNormal $fid ([string]$f.severity)
+                        }
+                        $script:FindingsAt = (Get-Date).AddMinutes(-14)
+                        Send-Json $ctx ([ordered]@{ ok = $true })
+                    } catch { Send-Json $ctx ([ordered]@{ ok = $false; error = [string]$_.Exception.Message }) 400 }
                 }
                 elseif ($path -eq '/api/candidates/scan' -and $req.HttpMethod -eq 'POST') {
                     if (Test-RgJobRunning 'scan-candidates.progress.json') { Send-Json $ctx ([ordered]@{ ok = $true; already = $true }) }
@@ -869,6 +976,15 @@ try {
                 if (((Get-Date) - $script:RetentionAt).TotalHours -ge 6) {   # dọn plans/logs/journal cũ (A1)
                     $script:RetentionAt = Get-Date
                     try { [void](Invoke-RgRetention) } catch { Write-RgLog 'retention-error' ([string]$_) }
+                }
+                if (((Get-Date) - $script:RollupAt).TotalMinutes -ge 60) {   # ghi chép dài hạn: job riêng, tick không làm gì thêm ngoài việc khởi động nó (D1)
+                    $script:RollupAt = Get-Date
+                    try { if (-not (Test-RgJobRunning 'rollup.progress.json')) { Start-RgJob 'rg-rollup.ps1' } } catch { Write-RgLog 'rollup-spawn-error' ([string]$_) }
+                }
+                if (((Get-Date) - $script:FindingsAt).TotalMinutes -ge 15) {   # dò triệu chứng: job riêng ở mức Idle, tick chỉ khởi động nó (D2.4)
+                    $script:FindingsAt = Get-Date
+                    try { if (-not (Test-RgJobRunning 'findings.progress.json')) { Start-RgJob 'rg-findings.ps1' } } catch { Write-RgLog 'findings-spawn-error' ([string]$_) }
+                    try { if (-not $NoToast) { $dd = Get-RgDigestToastDue; if ($dd -and (Send-RgToast 'Bản tin tuần của Resource Guard' ([string]$dd.headline + ' ' + [string]@($dd.lines)[0]))) { Set-RgDigestNotified } } } catch { }   # tối đa 1 lần/tuần, tắt được (D4.4)
                 }
                 try { Write-RgFileAtomic (Join-Path (Initialize-RgHome) 'state\live.json') (ConvertTo-Json -InputObject $live -Depth 5 -Compress) } catch { }
                 try {   # tự dọn nền: chỉ spawn khi mode != off, có áp lực và hết cooldown

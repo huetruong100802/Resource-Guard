@@ -7,7 +7,7 @@
 [![Version](https://img.shields.io/badge/version-0.9.0-2f6fdb)](CHANGELOG.md)
 [![PowerShell](https://img.shields.io/badge/Windows%20PowerShell-5.1-5391FE?logo=powershell&logoColor=white)](#yêu-cầu)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6?logo=windows&logoColor=white)](#yêu-cầu)
-[![Tests](https://img.shields.io/badge/acceptance%20tests-796%20passing-2EA44F)](#kiểm-thử)
+[![Tests](https://img.shields.io/badge/acceptance%20tests-1068%20passing-2EA44F)](#kiểm-thử)
 [![Agents](https://img.shields.io/badge/agents-MCP%20%7C%20hooks%20%7C%20HTTP-8A63D2)](#kết-nối-agent)
 [![Dependencies](https://img.shields.io/badge/dependencies-none-lightgrey)](#điểm-nổi-bật)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -15,7 +15,19 @@
 </div>
 
 <p align="center">
-  <img src="docs/img/overview.png" alt="Trang chủ Resource Guard" width="860">
+  <img src="docs/img/demo.gif" alt="Demo: Resource Guard phát hiện nền RAM tăng sau khi cài phần mềm, cho thấy bằng chứng, rồi theo dõi sau khi bạn xử lý" width="860">
+</p>
+<p align="center"><sub>Demo 25 giây trên dữ liệu giả (<code>rg demo</code>): phát hiện ca bệnh → bằng chứng có mốc thay đổi → ghi nhận việc đã làm → dòng thời gian. <a href="docs/img/demo.webm">Xem bản video nét hơn (WebM)</a>.</sub></p>
+
+<p align="center">
+  <a href="#giới-thiệu">Giới thiệu</a> ·
+  <a href="#điểm-nổi-bật">Điểm nổi bật</a> ·
+  <a href="#resource-guard-bắt-bệnh-gì">Bắt bệnh gì</a> ·
+  <a href="#cài-đặt">Cài đặt</a> ·
+  <a href="#bắt-đầu-nhanh-chạy-thẳng-từ-thư-mục-clone">Bắt đầu nhanh</a> ·
+  <a href="#kết-nối-agent">Kết nối agent</a> ·
+  <a href="#an-toàn">An toàn</a> ·
+  <a href="docs/TECHNOTE.md">Technote</a>
 </p>
 
 ---
@@ -28,6 +40,8 @@ Máy dev Windows cạn ổ đĩa và RAM rất nhanh: `bin/obj`, `node_modules`,
 
 > **Công cụ nắm toàn bộ dữ kiện và là bên duy nhất được xoá. AI chỉ đánh giá, không có quyền thực thi.**
 
+Ngoài dọn dẹp, Resource Guard còn **ghi chép dài hạn và bắt bệnh cho chiếc máy của bạn**: nền RAM tăng sau khi cài một phần mềm, ổ đầy dần vì dự án nào, build ngày càng nặng… Mỗi kết luận kèm bằng chứng (biểu đồ, mốc thay đổi hệ thống), mức chắc chắn và lời khuyên bạn tự làm; app theo dõi xem lời khuyên có hiệu quả không. AI (tuỳ chọn) chỉ giải thích, không bao giờ tự hành động.
+
 Mọi thao tác xoá/kết thúc tiến trình đều đi qua một quy trình `plan → approve → apply`, được **kiểm tra lại ngay trước khi thực thi** bởi allowlist, kiểm tra tuổi, junction/symlink và vùng bảo vệ do người dùng đặt.
 
 ## Điểm nổi bật
@@ -35,6 +49,8 @@ Mọi thao tác xoá/kết thúc tiến trình đều đi qua một quy trình `
 | | |
 |---|---|
 | 📈 **Realtime** | Dashboard trên `localhost` đẩy dữ liệu bằng Server-Sent Events; RAM, CPU (từng nhân), commit, ổ đĩa, chu kỳ lấy mẫu mặc định 15 giây. |
+| 🩺 **Bắt bệnh dài hạn** | 12 bộ dò tất định đọc lịch sử vài tháng (rò RAM, nền RAM tăng, ổ đầy dần, build nặng dần…); mỗi ca có giả thuyết, độ chắc, biểu đồ bằng chứng có mốc cài phần mềm/khởi động, đơn thuốc và theo dõi sau điều trị. Ô hỏi tự do và bản tin tuần. |
+| 🕒 **Dòng thời gian & giá trị đo được** | Việc app đã làm cho bạn, mỗi việc có “Vì sao?”; thẻ số liệu chỉ gồm thứ đo được (GB lấy lại, lần bảo agent chờ, ca bệnh, tỉ lệ phải khôi phục). |
 | 🏠 **Biết ngay nên làm gì** | Trang chủ trả lời bằng một câu: máy có đủ chỗ để build/test/chạy agent không, ổ nào sắp đầy (dự báo ngày đầy), và **kế hoạch đề xuất** dọn gì trước, được bao nhiêu. |
 | 📊 **Thấy trước ảnh hưởng** | Thanh “trước → sau” cho từng ổ, cập nhật tức thì khi tick/bỏ tick; kéo ngưỡng tự động hoá là câu mô tả, số lần chạm và danh sách mục đổi theo; hạ ưu tiên tiến trình có nút hoàn tác. |
 | 🥧 **Phân tích ổ đĩa** | Treemap đào sâu (chuột/bàn phím) với lớp phủ: mục dọn được, đang chọn, được bảo vệ, vùng cố định. **Quét nhanh** chỉ quét phần dọn được; **quét đầy đủ** quét hết. Chạy nền, kết quả hiện dần. |
@@ -47,6 +63,26 @@ Mọi thao tác xoá/kết thúc tiến trình đều đi qua một quy trình `
 | 📦 **Không phụ thuộc** | Chỉ PowerShell + HTML/JS thuần (SVG), không cần cài module, không cần mạng, không gọi LLM khi chạy lõi. |
 
 ## Ảnh chụp màn hình
+
+<p align="center">
+  <img src="docs/img/health.png" alt="Trang Sức khoẻ máy: ca bệnh nền RAM tăng, giả thuyết, bằng chứng và đơn thuốc" width="860"><br>
+  <sub><b>Sức khoẻ máy</b>: triệu chứng → giả thuyết kèm độ chắc → bằng chứng (biểu đồ có mốc thay đổi hệ thống) → việc nên làm → theo dõi.</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/img/health-profile.png" alt="Hồ sơ dài hạn 30/90/180 ngày và bản tin tuần"><br><sub><b>Hồ sơ dài hạn</b> — nền RAM và chỗ trống từng ổ 30/90/180 ngày kèm mốc thay đổi; <b>bản tin tuần</b> tóm tắt bằng số đo.</sub></td>
+    <td width="50%"><img src="docs/img/day.png" alt="Dòng thời gian và thẻ giá trị"><br><sub><b>Dòng thời gian</b> — việc app đã làm và đã phát hiện, mỗi việc có “Vì sao?”; thẻ giá trị chỉ gồm số đo được.</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/img/health-dark.png" alt="Trang Sức khoẻ máy ở giao diện tối"><br><sub><b>Giao diện tối</b> — chủ đề sáng/tối/theo hệ thống chọn ở Cài đặt.</sub></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>Các màn hình khác</b> (dọn dẹp, ổ đĩa, tiến trình, tự động hoá, cài đặt)</summary>
+
+<br>
 
 <table>
   <tr>
@@ -62,7 +98,50 @@ Mọi thao tác xoá/kết thúc tiến trình đều đi qua một quy trình `
   </tr>
 </table>
 
-> Ảnh chụp từ bản chạy thật trên dữ liệu giả (thư mục demo), nên đường dẫn và dung lượng dọn được chỉ mang tính minh hoạ.
+</details>
+
+> Ảnh và video của phần Sức khoẻ máy được quay bằng `rg demo` trên **dữ liệu giả** (45 ngày lịch sử có sẵn một bệnh); đường dẫn, tên dự án và số liệu chỉ mang tính minh hoạ. Tự thử: `.\rg.ps1 demo` rồi `.\rg.ps1 demo stop`.
+
+## Resource Guard bắt bệnh gì
+
+Mười hai bộ dò tất định chạy ngầm mỗi 15 phút trên lịch sử đã ghi (không gọi AI, không làm nặng lượt lấy mẫu). Mỗi phát hiện có bằng chứng (biểu đồ, số đo, sự kiện) và độ chắc; máy chưa đủ dữ liệu thì app nói “đang học máy của bạn, còn N ngày”. Trang **Sức khoẻ máy** là nơi xem; AI chỉ chẩn đoán khi bạn bấm “Hỏi AI” hoặc đặt câu hỏi.
+
+| Bệnh | Dấu hiệu app tìm | Đơn (bạn tự làm) |
+|---|---|---|
+| Rò RAM của một tiến trình | RAM tăng đều hàng giờ, không giảm | Khởi động lại ứng dụng; tiến trình build/test/dev của agent có thể kết thúc qua kế hoạch có xác nhận |
+| Nền RAM tăng | Lúc máy rảnh vẫn ăn nhiều hơn hẳn và giữ mức mới | Chỉ ra phần mềm/mục tự khởi động mới quanh ngày đó |
+| Rác tự khởi động | Mục tự khởi động mới kèm RAM sau khi bật máy tăng | Chỉ chỗ tắt trong Cài đặt Windows |
+| WSL/Docker giữ RAM | `vmmem` giữ nhiều RAM, CPU gần 0 | `wsl --shutdown` hoặc giới hạn `.wslconfig` |
+| Áp lực commit | Bộ nhớ cam kết sát trần kéo dài | Giải thích; nối sang ổ đầy nếu do ổ hệ thống |
+| Ổ đầy dần + thủ phạm | Dự báo ngày đầy và loại/dự án lớn nhanh nhất | Đề xuất dọn đúng nhóm (kế hoạch → bạn duyệt) |
+| Build nặng dần | Đỉnh RAM của (dự án, tác vụ) tăng so với trước | Đưa vào lý do preflight cho agent |
+| Antivirus/Indexer quét lúc build | Quét trùng phần lớn thời gian build, lặp lại nhiều ngày | Hướng dẫn tự thêm loại trừ; app không bao giờ tự đổi Defender |
+| Tiến trình mồ côi lặp lại | Cùng dự án để sót tiến trình sau phiên agent nhiều lần | Nhắc dọn khi phiên kết thúc; gợi ý hook SessionEnd |
+| Lâu không khởi động lại + phình dần | Uptime dài, nền RAM tăng từ lần boot | Khởi động lại khi tiện |
+| CPU nền cao lúc rảnh | CPU giờ rảnh vượt nền của chính máy bạn nhiều ngày | Chỉ ra tiến trình chiếm; bạn quyết |
+| Lỗi ghi đĩa | Lỗi ghi file lặp lại | Báo ngay |
+
+Không làm: nhiệt độ, pin, SMART của SSD (cần dữ liệu/quyền mà app không có).
+
+Thử mà không cần máy có bệnh thật: `rg demo ram-leak` (xem phần Dòng lệnh).
+
+## So với công cụ khác
+
+| Nhóm công cụ | Ví dụ | Làm tốt | Thiếu thứ Resource Guard làm |
+|---|---|---|---|
+| Dọn rác chung | Storage Sense, PC Manager, CCleaner, BleachBit | Xoá temp, thùng rác, cache | Không biết dự án/agent; không lịch sử; không lấy lại được |
+| Xem dung lượng | WizTree, TreeSize, WinDirStat | Cây thư mục nhanh | Chỉ một ảnh chụp tức thời; không nói gì đang lớn dần và vì sao |
+| Dọn artifact dev | npkill, kondo | Gom theo dự án | CLI, không RAM, không agent, không theo dõi |
+| Tiến trình | Task Manager, Process Lasso, Resource Monitor | Xem/điều chỉnh tức thời | Không nhớ quá khứ; không biết tiến trình do agent nào sinh |
+| Giám sát | Perfmon, Grafana + exporter | Đo đủ thứ | Bạn tự đọc biểu đồ; không ai chẩn đoán hộ |
+
+Năm điều Resource Guard cố làm khác:
+
+1. **Bắt bệnh dài hạn có bằng chứng**: “Từ 19/11 nền RAM lúc rảnh tăng 1,8 GB, trùng ngày cài BigApp” kèm biểu đồ có mốc thay đổi hệ thống.
+2. **Biết agent**: preflight trước build nặng (ước tính RAM theo lịch sử đỉnh của chính dự án), chỉ xử lý tiến trình mồ côi của agent.
+3. **Biết dự án**: con số gắn với tên dự án và loại tác vụ.
+4. **Có hồ sơ bệnh án**: nhớ ca nào đã gặp, đơn nào đã thử, có khỏi hay tái phát không.
+5. **An toàn và lấy lại được**: AI chỉ đề xuất qua bộ lọc; mọi hành động có biên lai và nút khôi phục; khôi phục một mục nén thì app thôi đề xuất nén ở đó.
 
 ## Yêu cầu
 
@@ -122,6 +201,8 @@ Trạng thái được lưu tại `%AGENT_RESOURCE_HOME%` (mặc định `~/.age
 & $rm cleanup apply <PLAN_ID> [-DryRun]   # chỉ chạy các mục đã duyệt
 ```
 
+Chế độ demo: `.\rg.ps1 demo [bệnh]` nạp 45 ngày lịch sử giả có sẵn một bệnh vào thư mục tạm riêng (cấu hình trỏ vào thư mục giả, không đụng dữ liệu thật) và mở ở cổng 8800; `.\rg.ps1 demo stop` dừng và xoá. Số RAM/ổ hiện tại vẫn là của máy bạn.
+
 Thêm `-Json` vào lệnh để lấy đầu ra máy-đọc. Các script lẻ (`Test-ResourceBudget.ps1`, `New-CleanupPlan.ps1`, …) dùng chung thư viện `rg-common.ps1`.
 
 ## Các tab giao diện
@@ -129,6 +210,8 @@ Thêm `-Json` vào lệnh để lấy đầu ra máy-đọc. Các script lẻ (`
 | Tab | Chức năng |
 |---|---|
 | **Trang chủ** | Một câu trạng thái; “Sẵn sàng cho” build/test/agent (thiếu bao nhiêu GB); mỗi ổ một thanh tác động + dự báo ngày đầy; **kế hoạch đề xuất** theo bước (rê vào bước thì thanh ảnh hưởng đổi); biểu đồ “Resource Guard đã làm gì” với điểm đánh dấu bấm được để mở *biên lai*; nút **Hỏi trợ lý** (ngăn kéo, ẩn nếu không có `claude` trong PATH); khối **Báo cáo của trợ lý** (cụm tệp nên nén / dọn / giữ, mỗi cụm có lý do, nguồn *luật* hay *agent* và ước tính giải phóng); banner khi tự dọn xong mà ổ vẫn thiếu chỗ; nút **Dừng khẩn cấp**. |
+| **Sức khoẻ máy** | Một câu tổng kết; thẻ ca bệnh *triệu chứng → chẩn đoán (giả thuyết + độ chắc) → bằng chứng (biểu đồ có mốc cài phần mềm/khởi động) → đơn → theo dõi*; nút “Tôi đã làm việc này” (app kiểm lại bằng số đo đúng hạn), “Bình thường với máy tôi”, “Hỏi AI”; ô hỏi tự do (“Vì sao máy chậm chiều nay?”); hồ sơ dài hạn 30/90/180 ngày; bản tin tuần. |
+| **Dòng thời gian** | Thẻ “Resource Guard đã làm gì cho bạn” (chỉ số đo được: GB lấy lại, lần bảo agent chờ, ca bệnh, tỉ lệ phải khôi phục) và các việc trong tuần, mỗi việc có “Vì sao?”. |
 | **Dọn dẹp** | Các bước của kế hoạch dưới dạng nhóm mở được; tick cả nhóm hoặc từng mục; thanh ảnh hưởng `trước → sau` đổi tức thì; hộp xác nhận cho thấy cả hành động lẫn ảnh hưởng; sau khi dọn có **dự kiến / thực tế**. UI chỉ gửi *key*, không bao giờ gửi đường dẫn. Vẫn có khối Bản nén đã tạo, Cần quyền admin, Agent đang giữ. |
 | **Ổ đĩa** | Thanh phân bố theo nhóm (hiện dần khi đang quét), **treemap** đào sâu bằng chuột hoặc Enter (Esc/Backspace để lùi), tab *Top lớn nhất*, ngăn kéo cho từng thư mục (bảo vệ thư mục, chọn mục dọn). **Quét nhanh** / **Quét đầy đủ**. |
 | **Tiến trình** | Biểu đồ RAM xếp chồng theo tiến trình, CPU kèm điểm đánh dấu khi hạ ưu tiên, bảng tiến trình. Ngăn kéo từng tiến trình: lịch sử, “nếu đóng ứng dụng này sẽ giải phóng bao nhiêu” (ước tính), **hạ ưu tiên / hoàn tác**, bảo vệ, **Giải thích** (là gì, mở bởi ai, dịch vụ, nơi cài đặt, chữ ký số, đang phục vụ phiên agent nào; đọc từ máy, không dùng AI) và **Kết thúc** (chỉ hiện nút cho build/test/máy chủ dev…, có hộp xác nhận trước → sau; tiến trình do agent đang giữ cần thêm PIN). |
@@ -370,14 +453,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Acceptance.ps1   #
 
 Kiểm cú pháp nhanh (mọi `.ps1` và `.js`): `powershell.exe -NoProfile -File tests\Check-Syntax.ps1`.
 
-Bộ test gồm `Acceptance.ps1` (lõi), `Acceptance-Auto.ps1` (tự động hoá) và `Acceptance-Agents.ps1` (kết nối agent: danh mục, hook ba agent, MCP qua stdio thật, nhà cung cấp CLI/HTTP giả, khoá API không lọt vào log); `Acceptance.ps1` gọi cả hai bộ sau. Đo hiệu năng một lượt lấy mẫu: `tests\Bench-Watcher.ps1` (máy dev 8 GB RAM, khoảng 260 tiến trình: lượt thường khoảng **130 ms**, lượt đầu khởi động nguội 4–5 giây; khoảng 0,4 giây CPU mỗi lượt, gần 3% một nhân ở chu kỳ 15 giây; khoảng 140 MB RAM).
+Bộ test gồm `Acceptance.ps1` (lõi), `Acceptance-Auto.ps1` (tự động hoá), `Acceptance-Long.ps1` (ghi chép dài hạn, bộ dò, chẩn đoán, trang Sức khoẻ máy, dòng thời gian, demo) và `Acceptance-Agents.ps1` (kết nối agent: danh mục, hook ba agent, MCP qua stdio thật, nhà cung cấp CLI/HTTP giả, khoá API không lọt vào log); `Acceptance.ps1` gọi cả ba bộ sau. Đo hiệu năng một lượt lấy mẫu: `tests\Bench-Watcher.ps1` (máy dev 8 GB RAM, khoảng 260 tiến trình: lượt thường khoảng **130 ms**, lượt đầu khởi động nguội 4–5 giây; khoảng 0,4 giây CPU mỗi lượt, gần 3% một nhân ở chu kỳ 15 giây; khoảng 140 MB RAM).
 
-Kết quả hiện tại trên Windows PowerShell 5.1: **796 pass, 0 fail**. Dự án nhắm tới Windows PowerShell 5.1 (có sẵn trên Windows); PowerShell 7+ (`pwsh`) không bắt buộc và chưa được kiểm.
+Kết quả hiện tại trên Windows PowerShell 5.1: **1068 pass, 0 fail**. Dự án nhắm tới Windows PowerShell 5.1 (có sẵn trên Windows); PowerShell 7+ (`pwsh`) không bắt buộc và chưa được kiểm.
 
-Đừng chạy test khi một server Resource Guard khác đang chạy: mutex watcher dùng chung toàn máy nên nhóm `[api]` sẽ lỗi.
+Server sandbox của test có mutex riêng theo thư mục dữ liệu nên chạy test khi server thật đang chạy vẫn được; nhưng đừng chạy hai bộ test cùng lúc.
 
 ## Giới hạn đã biết
 
+- Chẩn đoán dài hạn là **ước tính**: cần vài ngày ghi chép để biết thế nào là bình thường; AI (nếu bạn bật) chỉ nhận số đo đã ẩn tên file/đường dẫn, qua bộ lọc kiểm số liệu, và không bao giờ tự hành động. Đánh giá trên dữ liệu giả (`tests\Eval-Diagnosis.ps1`) cho 11/11 bệnh đúng với Claude Code (haiku); trên máy thật kết quả có thể khác.
 - "Người duyệt" được thực thi bằng việc yêu cầu console tương tác. Đó là rào chắn thực dụng, **không phải ranh giới bảo mật**: agent chạy cùng user vẫn có thể sửa file plan. Ở P2 nên thêm deny rule/hook chặn lệnh `cleanup approve` từ agent.
 - Hook của Claude Code đã đo trên máy thật (`scripts/spikes/hook-probe.ps1`, kết quả ở `docs/ui-yeu-cau-va-quyet-dinh.md` §12). Hook của Gemini CLI và Cursor viết theo tài liệu công khai, **chưa đo trên máy thật**. Agent không có hook dùng MCP hoặc bọc lệnh; nếu không kết nối gì thì chỉ được nhận qua cây tiến trình. Đoạn cấu hình phải do bạn tự dán. Không có phản hồi từ server thì build/test **chạy tiếp** (ghi cảnh báo), subagent bị chặn khi Nguy cấp và hoãn khi Hạn chế.
 - Đếm subagent dựa vào SubagentStart/Stop kèm TTL; phiên chết đột ngột thì giữ chỗ tự hết hạn sau `lease.subagentTtlMin`.

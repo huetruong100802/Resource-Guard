@@ -16,6 +16,7 @@
     "Critical":   { "heavy": "deny",  "maxHeavy": 0, "subagent": "deny",  "maxSubagents": 0, "cleanup": "approval" }
   },
   "ui": { "openAs": "app" },
+  "diagnosis": { "maxCallsPerDay": 6, "maxToolSteps": 6, "maxBudgetUsd": 0.3, "maxCostUsdPerDay": 2.0, "timeoutSec": 120, "cacheHours": 24, "auto": false },
   "agents": {
     "evaluator": { "provider": "auto", "model": "" },
     "providers": {
