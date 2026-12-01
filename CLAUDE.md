@@ -76,4 +76,5 @@ Prompt nằm trong `Get-RgAgentPrompt` và `Invoke-RgClusterAgentEval` (`scripts
 ## Tài liệu và nguồn sự thật
 
 - `docs/TECHNOTE.md`: kiến trúc, API, chính sách, bẫy. `README.md`: người dùng cuối. `docs/ui-yeu-cau-va-quyet-dinh.md`: quyết định UI và số đo hook thật.
-- `plan-ux-impact.md`, `plan-automation.md`, `plan-product.md`: kế hoạch có checkbox và nhật ký bàn giao; xem ở đó trước khi làm tiếp một hạng mục.
+- `plan-experience.md`: kế hoạch **đang làm** (chẩn đoán dài hạn có AI, onboarding theo dự án, preflight dự đoán) kèm mong muốn của người dùng và quyết định đang chờ; đọc file này trước tiên.
+- `plan-ux-impact.md`, `plan-automation.md`, `plan-product.md`: kế hoạch đã xong, có checkbox và nhật ký bàn giao; tra cứu khi đụng hạng mục cũ.
