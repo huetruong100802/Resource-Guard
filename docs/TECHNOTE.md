@@ -18,7 +18,7 @@ powershell -NoProfile -File scripts\resource-manager.ps1 serve setpin
 # Dừng
 powershell -NoProfile -File scripts\resource-manager.ps1 serve stop
 
-# Test nghiệm thu (796 test; chạy trên Windows PowerShell 5.1, không cần pwsh)
+# Test nghiệm thu (1068 test; chạy trên Windows PowerShell 5.1, không cần pwsh)
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Acceptance.ps1
 ```
 
@@ -240,3 +240,37 @@ Kết quả trên Windows 11 build 26200 (không phải build 19045 như giả �
 - Journal ổ C chỉ giữ **vài giờ** (đo được 0,6 giờ ở lần đầu và 6,7 giờ ở lần sau; `maxSize` 32 MB, quay vòng theo mức hoạt động); ổ D giữ khoảng 28 ngày: với ổ hệ thống, cửa sổ quá ngắn để thay một lượt quét định kỳ.
 
 Kết luận: chưa triển khai quét tăng dần bằng USN. Quét nhanh + tự làm mới nền (mục 11) đã đủ nhanh; xem lại nếu có nhu cầu theo dõi ổ dữ liệu có journal dài.
+
+## 13. Chẩn đoán dài hạn, sức khoẻ máy và demo (plan-experience)
+
+Luồng: ghi chép (`rg-longterm.ps1`) → bộ dò tất định (`rg-symptoms.ps1`, 12 bộ, `Get-RgFindings`) → ca bệnh (`rg-diagnosis.ps1`, `cases.json`) → chẩn đoán AI có công cụ chỉ-đọc (`Invoke-RgDiagnosis`, chỉ khi người dùng bấm) → hồ sơ/bản tin/ô hỏi (`rg-health.ps1`) → dòng thời gian/thẻ giá trị (`rg-timeline.ps1`). Tick, server và job dò **không bao giờ** gọi AI; job duy nhất được gọi là `rg-diagnose.ps1` (`state\diagnose.request.json` / `diagnose.progress.json`).
+
+**Kho trong `state\`**: `rollup-hour.jsonl`, `rollup-day.jsonl`, `proc-catalog.json`, `changes.jsonl`, `disk-history.jsonl`, `task-spans.jsonl`, `task-peaks.json`, `findings.json`, `cases.json`, `symptom-normal.json`, `diagnosis-usage.json`, `digest.json`, `health-settings.json`, `ask-last.json`, `restore-feedback.json`, `demo.json` (chỉ có ở thư mục demo).
+
+| Route | Ý nghĩa |
+|---|---|
+| `GET /api/diagnosis` | Phát hiện hiện có, câu tổng kết, mức dữ liệu ("đang học máy của bạn, còn N ngày") |
+| `GET /api/diagnosis/cases` | Ca bệnh (giả thuyết, bằng chứng `points`, đơn, theo dõi) kèm `ask`, `digest`, `settings`, `advice` |
+| `POST /api/diagnosis/{run,treat,normal}` | Hỏi AI một ca / "Tôi đã làm việc này" / "Bình thường với máy tôi" |
+| `POST /api/diagnosis/question` | Ô hỏi tự do (≤ 300 ký tự; ca giả `ask\|hoi`, không lưu, không kê đơn) |
+| `POST /api/diagnosis/digest` | `notify` bật/tắt toast tuần; `retell` nhờ AI kể lại (chỉ giữ nếu mọi con số có trong dữ kiện) |
+| `GET /api/health/profile?days=30\|90\|180` | Nền RAM, chỗ trống từng ổ, mốc thay đổi, dọn dẹp theo ngày |
+| `GET /api/timeline?days=` | Dòng thời gian + thẻ giá trị (5 ô số đo được) |
+| `GET /api/effect` | Thêm `restoreFeedback` (thư mục bị loại khỏi đề xuất nén) và `restoreFeedbackDays` |
+| `GET /api/settings` | Thêm `demo` (true khi thư mục dữ liệu có `state\demo.json`) |
+
+**Preflight dự đoán**: `Get-RgTaskEstimate` dùng `task-peaks` của (gốc dự án, tác vụ): `max(trung vị, 0,8 × đỉnh)` khi ≥ 3 mẫu; `Get-RgBudget -Cwd` trả `estimateSource/estimateWhy/estimateProject`. Hook PreToolUse và MCP `preflight` (`cwd` tuỳ chọn, ≤ 260) truyền cwd; quyết định không phải allow ghi `preflight-note` vào log (chống trùng 60 giây) để dòng thời gian dựng lại.
+
+**Phản hồi khôi phục**: `Restore-RgArchive` → `Add-RgRestoreFeedback`; thư mục đó thôi được đề xuất nén 90 ngày (luật trả `keep` kèm lý do; agent đề xuất `compress` bị `ConvertTo-RgSafeVerdicts` hạ xuống `keep`).
+
+**Demo**: `rg demo [bệnh]` → `scripts\rg-demo.ps1`. Tạo `%TEMP%\rg-demo-<id>\{home,fake}`, đặt `AGENT_RESOURCE_HOME`, ghi config trỏ vào thư mục giả (`scan.autoRefreshHours = 0`), dựng fixture (`scripts\rg-demo-data.ps1`, 45 ngày lịch sử) và chạy bộ dò/ca bệnh/bản tin, ghi con trỏ (`RG_DEMO_POINTER` hoặc `%TEMP%\rg-demo-home.txt`) rồi khởi server cổng 8800. `rg demo stop` chỉ dừng server của chính thư mục demo và chỉ xoá thư mục tên `rg-demo-*` nằm trực tiếp dưới TEMP. Số RAM/ổ hiện tại trên UI là của máy thật; lịch sử là giả (biểu ngữ trên UI nói rõ).
+
+**Mutex**: `Local\ResourceGuardWatcher`; khi đặt `AGENT_RESOURCE_HOME` tên có hậu tố băm thư mục dữ liệu nên server test/demo chạy cạnh server thật (hai server cùng thư mục vẫn loại trừ nhau).
+
+**Bẫy**:
+- `Send-Json` dùng `ConvertTo-Json -Depth 10`; depth 6 biến `points`/`evidence` lồng sâu thành chuỗi `@{t=...}` (test phải kiểm cấu trúc mảng qua API).
+- Dấu nháy cong “ ” trong chuỗi `.ps1` được PowerShell coi là dấu nháy thật: lệnh gọi hàm hỏng tham số.
+- Poll tiến độ job từ UI phải so `updatedUtc` với lúc bấm: bản ghi `done` của lượt trước còn nằm đó.
+- Test chạy lệnh con cố ý thất bại phải đặt `$ErrorActionPreference = 'Continue'` (stderr thành exception khi `Stop`).
+- Khi kill từ Git Bash, `taskkill /PID` bị MSYS đổi đường dẫn: gọi qua file `.ps1`.
+- `Invoke-WebRequest -Body` với chữ có dấu trong test PS 5.1 bị lỗi mã hoá: dùng câu hỏi ASCII trong test.

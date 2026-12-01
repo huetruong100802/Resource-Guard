@@ -50,6 +50,7 @@
 
   var ICONS = {
     shield: '<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/>',
+    pulse: '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
     home: '<path d="M3 11l9-8 9 8M5 10v10h14V10"/>',
     cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
     disk: '<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/>',

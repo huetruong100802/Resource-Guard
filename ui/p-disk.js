@@ -24,7 +24,7 @@
     'vm-disks': 'Ổ ảo chỉ nén thủ công (docker builder prune, wsl --manage … --set-sparse true).'
   };
   var MAXROWS = 40;
-  var D = { view: 'map', tree: {}, stale: {}, treeBusy: {}, open: {}, all: {}, pv: null, pvBusy: false, timer: null, seq: 0, hist: {}, histAt: 0, tm: null, bar: null, pick: null, menu: false, wasRun: false, sig: '', hov: null, adv: false };
+  var D = { view: 'map', tree: {}, stale: {}, treeBusy: {}, open: {}, all: {}, pv: null, pvBusy: false, timer: null, seq: 0, hist: {}, histAt: 0, tm: null, bar: null, pick: null, menu: false, wasRun: false, sig: '', hov: null, adv: false, group: 'project' };
   var G = { groups: [], byKey: {} };
 
   function seg(name, val, opts, dis) { return '<span class="seg sm" role="group" aria-label="' + esc(name) + '">' + opts.map(function (o) { return '<button data-set="' + esc(name) + '" data-val="' + esc(o[0]) + '" aria-pressed="' + (val === o[0]) + '"' + (dis ? ' disabled' : '') + '>' + o[1] + '</button>'; }).join('') + '</span>'; }
@@ -125,6 +125,22 @@
     if (review.length) groups.push({ id: 'review', kind: 'review', title: 'Cần bạn xem lại', items: review, risk: 'medium', impact: 'Mục chưa đủ tuổi hoặc cần cân nhắc; máy không tự dọn các mục này.' });
     if (rest.length) groups.push({ id: 'rest', kind: 'rest', title: 'Các mục còn lại', items: rest, impact: 'Mỗi mục có ảnh hưởng riêng; bấm vào mục để xem biên lai.' });
     if (rep.length) groups.push({ id: 'report', kind: 'report', title: 'Được bảo vệ / chỉ báo cáo', items: rep, impact: 'Resource Guard không xoá loại này; chỉ cho bạn biết.' });
+    if (D.group === 'project') {   /* E1.5: mặc định gom theo dự án; mục không có dự án và nhóm báo cáo giữ nguyên */
+      var pj = {}, keepG = [], RK = { low: 0, medium: 1, high: 2 };
+      groups.forEach(function (g) {
+        if (g.kind === 'report') { keepG.push(g); return; }
+        var keep = [];
+        g.items.forEach(function (i) {
+          if (i.project && i.project.root && i.action !== 'report' && !i.protected) {
+            var k = i.project.root, o = pj[k] || (pj[k] = { id: 'proj:' + k, kind: 'project', title: i.project.name, items: [], risk: 'low', impact: 'Mọi thứ tự tạo lại được của dự án này (node_modules, bin, obj…). Dọn xong, lần build sau tự dựng lại.' });
+            o.items.push(i); if ((RK[i.riskLevel] || 0) > (RK[o.risk] || 0)) o.risk = i.riskLevel;
+          } else keep.push(i);
+        });
+        if (keep.length) { g.items = keep; keepG.push(g); }
+      });
+      var pg = Object.keys(pj).map(function (k) { var o = pj[k]; o.bytes = o.items.reduce(function (x, i) { return x + (i.sizeBytes || 0); }, 0); return o; }).sort(function (a, b) { return b.bytes - a.bytes; });
+      groups = pg.concat(keepG);
+    }
     groups.forEach(function (g) { g.bytes = g.items.reduce(function (x, i) { return x + (i.sizeBytes || 0); }, 0); g.items.sort(function (x, y) { return (y.sizeBytes || 0) - (x.sizeBytes || 0); }); });
     G.groups = groups; G.byKey = {}; groups.forEach(function (g) { g.items.forEach(function (i) { G.byKey[i.key] = g; }); });
     return groups;
@@ -165,7 +181,7 @@
   }
   function drawList() {
     var el = $('#dkList'); if (!el) return;
-    var L = S.driveSel, c = S.cands, st = scanState(c), h = '<h2>Việc có thể làm<span class="sp"></span><button class="btn sm" id="selSafe"' + (st.stale || !c ? ' disabled' : '') + '>Chọn mục rủi ro thấp</button><button class="btn sm" id="selNone">Bỏ chọn</button></h2>' + autoRow();
+    var L = S.driveSel, c = S.cands, st = scanState(c), h = '<h2>Việc có thể làm<span class="sp"></span>' + seg('grp', D.group, [['project', 'Theo dự án'], ['task', 'Theo loại']]) + '<button class="btn sm" id="selSafe"' + (st.stale || !c ? ' disabled' : '') + '>Chọn mục rủi ro thấp</button><button class="btn sm" id="selNone">Bỏ chọn</button></h2>' + autoRow();
     if (st.stale) h += '<div class="alert warn" role="status"><b>Dữ liệu quét đã cũ</b> (quá ' + st.max + ' giờ). Bấm “Quét lại” trước khi chọn hay dọn.</div>';
     if (!c || !c.finishedUtc) { h += '<div id="dkListEmpty"></div>'; el.innerHTML = h; RG.empty($('#dkListEmpty'), { icon: 'inbox', title: 'Chưa có danh sách mục có thể dọn', action: { label: 'Quét ngay', onClick: function () { startScan('focus'); } } }); bindTop(); return; }
     var groups = buildGroups(L);
@@ -599,6 +615,7 @@
       if (t.closest('[data-ask-agent]')) { RG.askAgent(); return; }
       if ((b = t.closest('[data-tog]'))) { var id = b.dataset.tog; D.open[id] = !D.open[id]; drawList(); return; }
       if ((b = t.closest('[data-more]'))) { D.all[b.dataset.more] = true; D.open[b.dataset.more] = true; drawList(); return; }
+      if ((b = t.closest('[data-set="grp"]'))) { D.group = b.dataset.val; drawList(); return; }
       if ((b = t.closest('[data-set="mode"]')) && S.draft) { S.draft.mode = b.dataset.val; markDirty(); drawList(); return; }
       if ((b = t.closest('[data-set]'))) { var n = b.dataset.set; if (n.indexOf('cat:') === 0 && S.draft) { S.draft.categories[n.slice(4)] = b.dataset.val; markDirty(); drawList(); } return; }
       if ((b = t.closest('[data-prot]'))) {

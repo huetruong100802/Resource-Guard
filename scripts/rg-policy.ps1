@@ -109,6 +109,7 @@ function Save-RgPolicy($Policy) {
     $p = ConvertTo-RgPolicy $Policy
     $p.updatedUtc = (Get-Date).ToUniversalTime().ToString('o')
     Write-RgFileAtomic (Get-RgPolicyPath) (ConvertTo-Json -InputObject $p -Depth 5)
+    Add-RgChange 'policy-changed' 'policy' ([string]$Policy.mode) ([string]$p.mode)   # D1.3: mốc cho bộ chẩn đoán dài hạn (chỉ chế độ, không nội dung)
     return $p
 }
 

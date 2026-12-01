@@ -187,8 +187,9 @@
     var ev = RG.groupEvents(S.events || []);
     var tiles = [[w.autoRuns + ' lượt', 'tự dọn · ' + RG.fmtBytes(w.autoBytes)], [w.dryRuns + ' lượt', 'chạy thử · sẽ dọn ' + RG.fmtBytes(w.dryBytes)], [w.manualRuns + ' lượt', 'bạn dọn tay · ' + RG.fmtBytes(w.manualBytes)], [w.alerts + ' lần', 'cảnh báo']];
     var list = ev.slice(0, 8).map(function (g, i) { return '<div class="h-ev" tabindex="0" role="button" data-i="' + i + '"><span class="mut small">' + esc(RG.fmtLocal(g.e.ts)) + '</span><span>' + esc(g.text) + (g.n > 1 ? ' <span class="mut">(×' + g.n + ')</span>' : '') + '</span></div>'; }).join('') || '<span class="mut">Chưa có sự kiện.</span>';
-    el.innerHTML = '<div class="card mt"><h2>7 ngày qua Resource Guard đã' + RG.help('Chấm sự kiện của từng ổ xem ở màn Ổ đĩa. Bấm một dòng để xem biên lai.') + '</h2><div class="hw">' +
+    el.innerHTML = '<div class="card mt"><h2>7 ngày qua Resource Guard đã' + RG.help('Chấm sự kiện của từng ổ xem ở màn Ổ đĩa. Bấm một dòng để xem biên lai.') + '<span class="sp"></span><button class="btn sm" id="hWeekGo">Dòng thời gian</button></h2><div class="hw">' +
       tiles.map(function (t) { return '<div class="hw-t"><b class="num">' + esc(t[0]) + '</b><span class="small mut">' + esc(t[1]) + '</span></div>'; }).join('') + '</div><div class="h-evs">' + list + '</div></div>';
+    var wg = $('#hWeekGo'); if (wg) wg.onclick = function () { RG.go('day'); };
     RG.$$('#hWeek .h-ev').forEach(function (r) { var go = function () { eventDrawer(ev[+r.dataset.i].e); }; r.onclick = go; r.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
   }
 
@@ -299,17 +300,26 @@
     RG.driveList().forEach(function (d) { ps.push(RG.api('/api/disk?drive=' + encodeURIComponent(d.drive)).then(function (j) { H.disk[d.drive] = j.breakdown; }).catch(function () { })); });
     return Promise.all(ps);
   }
+  /* Dòng sức khoẻ máy (D4.5): một câu từ /api/diagnosis, bấm sang #health. Máy khoẻ thì nói máy khoẻ; chưa đủ dữ liệu thì nói đang học và còn bao nhiêu ngày. */
+  function loadHealth() { return RG.api('/api/diagnosis').then(function (j) { H.health = j; }).catch(function () { H.health = null; }); }
+  function drawHealth() {
+    var el = $('#hHealth'); if (!el) return; var j = H.health;
+    if (!j) { el.innerHTML = ''; return; }
+    var n = (j.findings || []).length, cls = n ? 'caut' : 'ok';
+    el.innerHTML = '<div class="hl-homeline ' + cls + '">' + RG.icon(n ? 'pulse' : 'check') + '<span id="hHealthTxt">' + esc(j.healthLine || '') + '</span><span class="sp"></span><button class="btn sm" id="hHealthGo">' + (n ? 'Xem chi tiết' : 'Sức khoẻ máy') + '</button></div>';
+    var b = $('#hHealthGo'); if (b) b.onclick = function () { RG.go('health'); };
+  }
   RG.pages.home = {
     title: 'Tổng quan',
     render: function (el) {
-      el.innerHTML = '<div id="hStatus"></div><div id="hBanner"></div><div id="hRes"></div><div id="hPlan"></div><div id="hAssist"></div><div id="hWeek"></div>';
+      el.innerHTML = '<div id="hStatus"></div><div id="hHealth"></div><div id="hBanner"></div><div id="hRes"></div><div id="hPlan"></div><div id="hAssist"></div><div id="hWeek"></div>';
       H.hover = null;
-      drawStatus(); drawBanner(); drawRes(); drawPlan(); drawAssist(); drawWeek();
+      drawStatus(); drawHealth(); drawBanner(); drawRes(); drawPlan(); drawAssist(); drawWeek();
       this.refresh();
     },
     refresh: function () {
-      Promise.all([RG.loadInsight().catch(function () { }), RG.loadAdvice().catch(function () { }), RG.loadEvents().catch(function () { }), RG.loadCands().catch(function () { }), RG.loadAuto().catch(function () { }), RG.loadPolicy().catch(function () { }), loadShares(), assistLoad(), loadAut()]).then(function () {
-        if (RG.cur !== 'home') return; drawStatus(); drawBanner(); drawRes(); drawPlan(); drawAssist(); drawWeek();
+      Promise.all([RG.loadInsight().catch(function () { }), RG.loadAdvice().catch(function () { }), RG.loadEvents().catch(function () { }), RG.loadCands().catch(function () { }), RG.loadAuto().catch(function () { }), RG.loadPolicy().catch(function () { }), loadShares(), assistLoad(), loadAut(), loadHealth()]).then(function () {
+        if (RG.cur !== 'home') return; drawStatus(); drawHealth(); drawBanner(); drawRes(); drawPlan(); drawAssist(); drawWeek();
         if (scanRunning()) assistPoll();
       });
     },

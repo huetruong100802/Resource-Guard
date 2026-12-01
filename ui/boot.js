@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var RG = window.RG, S = RG.S, $ = RG.$, MAX = 480;
-  var NAV = [['home', 'home', 'Tổng quan'], ['disk', 'disk', 'Ổ đĩa'], ['mem', 'cpu', 'Bộ nhớ & tiến trình'], ['settings', 'gear', 'Cài đặt']];
+  var NAV = [['home', 'home', 'Tổng quan'], ['health', 'pulse', 'Sức khoẻ máy'], ['day', 'clock', 'Dòng thời gian'], ['disk', 'disk', 'Ổ đĩa'], ['mem', 'cpu', 'Bộ nhớ & tiến trình'], ['settings', 'gear', 'Cài đặt']];
   // Hash cũ -> màn mới. Chỉ áp dụng khi trang cũ không còn đăng ký (clean/policy bị gỡ ở P7, cpu đổi thành mem ở P8); trong lúc chuyển tiếp trang cũ vẫn mở được.
   var LEGACY = { clean: 'disk', policy: 'disk', cpu: 'mem', overview: 'home', agent: 'home', '': 'home' };
   function resolve(name) {
@@ -137,7 +137,7 @@
       if (!S.live) RG.api('/api/state').then(function (j) { if (j && j.state && !S.live) onLive(j); }).catch(function () { });
     }
     var fast = Promise.all([
-      RG.api('/api/settings').then(function (s) { S.settings = s; S.thr = s.thresholds; }).catch(function () { }),
+      RG.api('/api/settings').then(function (s) { S.settings = s; S.thr = s.thresholds; if (s.demo && !$('#demoBanner')) { var top = $('.main .top'); if (top) top.insertAdjacentHTML('beforebegin', '<div class="demo-banner" id="demoBanner" role="status"><b>Chế độ demo.</b> Lịch sử, ca bệnh và bản tin là dữ liệu giả để thử và chụp ảnh. Số RAM/ổ hiện tại vẫn là của máy này. Dừng bằng <span class="mono">rg demo stop</span>.</div>'); } }).catch(function () { }),
       RG.api('/api/history').then(function (h) { S.hist = (h || []).slice(-MAX); }).catch(function () { })
     ]);
     var rest = Promise.all([

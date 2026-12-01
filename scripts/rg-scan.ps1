@@ -52,9 +52,15 @@ try {
                 kind = $i.kind; action = $i.action; level = $i.level; path = $i.path; drive = (Get-RgPathDrive ([string]$i.path)); pid = $i.pid; start = $i.start; name = $i.name
                 sizeBytes = $i.sizeBytes; ageDays = $i.ageDays; newestWriteUtc = $i.newestWriteUtc; reason = $i.reason; risk = $i.risk; needsAdmin = [bool]$i.needsAdmin; young = [bool]$i.young
                 why = [string]$i.why; impact = [string]$i.impact; regen = [string]$i.regen; regenHint = [string]$i.regenHint; riskLevel = [string]$i.riskLevel
+                project = $(if ($i.project) { [ordered]@{ name = [string]$i.project.name; root = [string]$i.project.root } } else { $null })   # E1.1
             }
         }
         Save-Json ([ordered]@{ finishedUtc = (Get-Date).ToUniversalTime().ToString('o'); seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1); items = @($out) }) $outPath
+        try {   # D1.4: lịch sử dung lượng dọn được theo dự án
+            $byProj = @{}
+            foreach ($i in $items) { if ($i.project -and $i.project.name) { $byProj[[string]$i.project.name] = [long]$byProj[[string]$i.project.name] + [long]$i.sizeBytes } }
+            if ($byProj.Count -gt 0) { Add-RgDiskHistory 'candidates' '' @() $byProj }
+        } catch { }
         Write-Prog 'done' 100 $items.Count 0 '' "$($items.Count) ứng viên"
         return
     }
@@ -584,6 +590,7 @@ public class RgDiskScanner
         categories = $cats
     }
     Save-Json $result $outPath
+    if (-not $isOverride) { Add-RgDiskHistory 'breakdown' $Drive $cats ([long]$used) ([long]$free) }   # D1.4: lịch sử theo loại để biết cái gì đang lớn dần
     $doneCats = @($cats | Select-Object -First 16 | ForEach-Object { [pscustomobject]@{ cat = $_.cat; bytes = $_.bytes } })
     Write-Prog 'done' 100 $sc.FilesScanned $scanned '' ("{0:n0} file, {1:n1} GB" -f $sc.FilesScanned, ($scanned / 1GB)) $doneCats
 }

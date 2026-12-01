@@ -508,3 +508,66 @@ svg.tm text.hd{font-weight:600;fill:var(--fg)}
 .cn-step{margin:14px 0}.cn-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .about-tbl th{text-align:left;color:var(--mut);font-weight:500;padding:4px 12px 4px 0;white-space:nowrap;vertical-align:top}.about-tbl td{padding:4px 0;word-break:break-all}
 .side-foot .ver{opacity:.75;font-size:11px}
+
+/* khám máy lần đầu (E1.3) */
+.kh-list{display:flex;flex-direction:column;gap:10px;margin:8px 0}
+.kh-proj{display:grid;grid-template-columns:minmax(120px,1fr) 2fr auto;gap:2px 12px;align-items:center}
+.kh-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kh-bar{height:8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);overflow:hidden}
+.kh-bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.kh-size{font-variant-numeric:tabular-nums;text-align:right}
+.kh-sub{grid-column:1 / -1}
+.kh-sig{margin:6px 0 6px 18px;padding:0}
+
+/* ---- Sức khoẻ máy (#health) + dòng sức khoẻ ở Tổng quan ---- */
+.hl-homeline{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--normal);border-radius:var(--radius);padding:8px 14px;margin:0 0 12px;box-shadow:var(--shadow)}
+.hl-homeline.caut{border-left-color:var(--caution)}
+.hl-homeline .sp{flex:1}
+.hl-head{border-left:4px solid var(--normal)}
+.hl-head.watch{border-left-color:var(--accent)}.hl-head.caut{border-left-color:var(--caution)}.hl-head.bad{border-left-color:var(--critical)}
+.hl-line1{display:flex;align-items:center;gap:10px}
+.hl-line1 .sp{flex:1}
+.hl-big{font-size:18px;font-weight:650}
+.hl-learn{display:flex;align-items:center;gap:10px;margin-top:8px}
+.hl-learn-bar{width:140px;height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.hl-learn-bar i{display:block;height:100%;background:var(--accent)}
+.hl-case,.hl-askbox,.hl-empty,.hl-done{margin-top:12px}
+.hl-empty{display:flex;align-items:center;gap:10px;color:var(--mut)}
+.hl-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.hl-top .sp{flex:1}
+.hl-case h3,.hl-ans h3{margin:8px 0 2px;font-size:16px}
+.hl-case p,.hl-ans p{margin:2px 0 6px}
+.hl-hyp{margin:6px 0;padding-left:20px}
+.hl-why{margin:8px 0}.hl-why summary{cursor:pointer;color:var(--accent);font-weight:600}
+.hl-chart{width:100%;height:120px;display:block;margin-top:8px}.hl-chart.tall{height:150px}
+.hl-ev{margin-top:8px}
+.hl-stats{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.hl-evs,.hl-mk{margin:6px 0;padding-left:18px}
+.hl-rx{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.hl-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.hl-follow{margin-top:8px;display:flex;align-items:center;gap:6px}
+.hl-askrow{display:flex;gap:8px;margin:6px 0}
+.hl-askrow input{flex:1;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);min-width:0}
+.hl-sugg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.hl-ans{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.hl-done summary{cursor:pointer;font-weight:600}
+.hl-done-row{display:flex;justify-content:space-between;gap:8px;padding:4px 0}
+.hl-lines{margin:6px 0 0;padding-left:18px}
+.hl-retold{margin-top:8px;padding:8px 10px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:6px}
+.hl-check{display:flex;align-items:center;gap:8px;margin-top:10px}
+#hlProf .card,#hlDigest .card,#hlAsk .card{margin-top:12px}
+/* ---- Dòng thời gian (#day), thẻ giá trị, phản hồi khôi phục ---- */
+.dy-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.dy-head h1{margin:0;font-size:24px;line-height:1.25;font-weight:650;max-width:34ch}
+.dy-value h2{display:flex;align-items:center;gap:8px}.dy-value h2 .sp{flex:1}
+.dy-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:6px}
+.dy-tile{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.dy-tile b{font-size:22px;line-height:1.2}.dy-tile.none b{color:var(--mut)}
+.dy-log{margin-top:12px}.dy-log ol{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.dy-it{display:grid;grid-template-columns:130px 1fr;gap:2px 14px;padding:10px 0 10px 12px;border-left:3px solid var(--line);border-bottom:1px solid var(--line)}
+.dy-it.save{border-left-color:var(--normal)}
+.dy-it time{color:var(--mut);font-size:12.5px;padding-top:2px}
+.dy-it p{margin:0}
+.dy-why{grid-column:2}.dy-why summary{cursor:pointer;color:var(--accent);font-size:12.5px}
+@media (max-width:640px){.dy-it{grid-template-columns:1fr}.dy-why{grid-column:1}}
+.demo-banner{background:var(--caution-soft);color:var(--fg);border:1px solid var(--caution);border-radius:10px;padding:8px 14px;margin:0 0 12px;font-size:13px}
+.hl-chart text{fill:var(--mut);font-size:10px}

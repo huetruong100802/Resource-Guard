@@ -2,6 +2,27 @@
 
 Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/); số phiên bản theo [SemVer](https://semver.org/lang/vi/). Phiên bản hiện tại nằm trong file `VERSION`.
 
+## [Chưa phát hành]
+
+Resource Guard thành “bác sĩ của máy”: ghi chép dài hạn, bắt bệnh có bằng chứng, chẩn đoán AI có kiểm soát (plan-experience).
+
+### Thêm
+- **Ghi chép dài hạn**: rollup theo giờ/ngày, danh mục tiến trình, thay đổi hệ thống (cài/gỡ phần mềm, mục tự khởi động, khởi động máy), lịch sử ổ đĩa, đỉnh RAM theo (dự án, tác vụ); dọn theo hạn giữ.
+- **12 bộ dò bệnh tất định** (rò RAM, nền RAM tăng, WSL giữ RAM, ổ đầy dần, tiến trình mồ côi lặp, rác tự khởi động, áp lực commit, build nặng dần, antivirus lúc build, uptime phình, CPU rảnh bất thường, lỗi ghi đĩa) chạy ở job nền 15 phút/lần.
+- **Hồ sơ ca bệnh** (mới → đang theo dõi → đã kê đơn → khỏi / tái phát) và **chẩn đoán AI có công cụ chỉ-đọc**, chỉ khi người dùng bấm; qua bộ lọc bằng chứng/số liệu/danh sách đơn, hạn mức 6 lượt/ngày, tên dự án thay bí danh khi dùng dịch vụ đám mây.
+- **Trang Sức khoẻ máy** (`#health`): thẻ ca bệnh, biểu đồ bằng chứng có mốc, ô hỏi tự do, hồ sơ 30/90/180 ngày, bản tin tuần (thông báo tối đa 1 lần/tuần, tắt được); dòng sức khoẻ ở Tổng quan.
+- **Dòng thời gian** (`#day`) và thẻ “Resource Guard đã làm gì cho bạn” (chỉ số đo được).
+- **Preflight dự đoán**: ước tính RAM build/test theo lịch sử đỉnh của chính dự án, lý do có nguồn.
+- **Phản hồi khôi phục**: khôi phục một mục nén thì thôi đề xuất nén ở đó 90 ngày; tỉ lệ phải khôi phục hiện trong Cài đặt.
+- **Chế độ demo**: `rg demo [bệnh]` chạy trên dữ liệu giả trong thư mục tạm (bỏ qua hộp chào mừng lần đầu); `rg demo stop`.
+- README: demo GIF/WebM, ảnh chụp mới (Sức khoẻ máy, Dòng thời gian, giao diện tối), bảng so sánh và bảng bệnh.
+
+### Sửa
+- Bộ lọc verdict không để AI đề xuất nén/dọn ảnh, video, âm thanh, file nén; luật nén bỏ qua định dạng vốn đã nén (xlsx/docx/pptx).
+- `Send-Json` dùng `-Depth 10` (mảng lồng sâu không còn bị biến thành chuỗi).
+- Nhãn trục của biểu đồ ở trang Sức khoẻ máy dùng chữ nhỏ màu mờ (trước đó mặc định đen, gần như không đọc được ở giao diện tối).
+- Mutex server theo thư mục dữ liệu khi đặt `AGENT_RESOURCE_HOME`: server sandbox/demo không đụng server thật.
+
 ## [0.9.0] - 2026-11-14
 
 Bản đầu tiên đóng gói như một ứng dụng: có trình cài và trình gỡ, số phiên bản, kết nối được nhiều loại agent.

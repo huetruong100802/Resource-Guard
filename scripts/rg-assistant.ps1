@@ -23,6 +23,22 @@ function Get-RgFileFamily([string]$Ext) {
     return 'other'
 }
 
+# Họ file đã nén sẵn (nén thêm gần như không được gì): agent nói clean/compress thì về keep.
+$script:RgNoCompressFamilies = @('archive', 'image', 'video', 'audio')
+
+# Tỉ lệ dung lượng ước tính lấy lại được khi nén zip, theo đuôi file chính của cụm (E0.2). Office mới (xlsx/docx/pptx) vốn là zip.
+function Get-RgCompressRatio([string]$Ext, [string]$Fam) {
+    $e = ([string]$Ext).TrimStart('.').ToLowerInvariant()
+    if ($script:RgNoCompressFamilies -contains $Fam) { return 0.0 }
+    if (@('xlsx', 'xlsm', 'docx', 'pptx', 'ods', 'odt', 'odp') -contains $e) { return 0.05 }
+    if ($e -eq 'pdf') { return 0.1 }
+    if (@('csv', 'txt', 'md', 'rtf', 'json', 'xml', 'sql', 'log') -contains $e -or $Fam -eq 'code') { return 0.7 }
+    if (@('xls', 'doc', 'ppt') -contains $e) { return 0.5 }
+    if ($Fam -eq 'database') { return 0.6 }
+    if ($Fam -eq 'backup') { return 0.4 }
+    return 0.3
+}
+
 function ConvertTo-RgEpoch($Utc) { return [long]([DateTimeOffset]([datetime]$Utc).ToUniversalTime()).ToUnixTimeSeconds() }
 
 # ---------- D1: kiểm kê ----------
@@ -225,7 +241,12 @@ function Get-RgRuleVerdict($Cluster, $Cfg) {
     if ($fam -eq 'temp' -and $age -ge [int]$ic.tempCleanAfterDays) { return (& $v 'clean' "File tạm/đang tải dở, $age ngày chưa đụng tới." 'medium') }
     if (@('image', 'video', 'audio') -contains $fam) { return (& $v 'keep' 'Ảnh/video/âm thanh khó nén thêm; chỉ bạn quyết định chuyển hay xoá.' 'medium') }
     if ($fam -eq 'archive') { return (& $v 'keep' 'Đã là file nén; chỉ bạn quyết định giữ hay xoá.' 'medium') }
-    if ($age -ge [int]$ic.compressAfterDays) { return (& $v 'compress' "Chưa đụng $age ngày: nén zip có kiểm tra để lấy lại chỗ, khôi phục được bất cứ lúc nào." 'medium') }
+    # E0.3: nén zip không lấy lại được bao nhiêu (xlsx/docx/pptx vốn đã là zip) thì không đề xuất nén; chỉ bạn quyết định chuyển hay xoá.
+    if ((Get-RgCompressRatio ([string]$Cluster.ext) $fam) -lt 0.10) { return (& $v 'keep' 'Định dạng này vốn đã nén sẵn: nén thêm lấy lại được rất ít, nên giữ nguyên.' 'medium') }
+    if ($age -ge [int]$ic.compressAfterDays) {
+        $fb = Find-RgRestoreFeedback ([string]$Cluster.root)   # E2.3: đã khôi phục ở thư mục này => không đề xuất nén nữa
+        if ($fb) { return (& $v 'keep' (Get-RgRestoreFeedbackReason $fb) 'high') }
+        return (& $v 'compress' "Chưa đụng $age ngày: nén zip có kiểm tra để lấy lại chỗ, khôi phục được bất cứ lúc nào." 'medium') }
     return (& $v 'keep' "Mới $age ngày: chưa đến lúc nén." 'medium')
 }
 
@@ -247,6 +268,7 @@ function Save-RgVerdictCache($Cache) {
 
 # Bộ lọc an toàn cho verdict do agent trả về. $Raw = [{ clusterId; verdict; reason; confidence }]. Trả { verdicts; dropped }.
 #  - clusterId lạ bị loại (agent không bịa được cụm); verdict lạ bị loại.
+#  - cụm file nén/ảnh/video/âm thanh: 'clean'/'compress' về 'keep' (đã nén sẵn, và là file cá nhân).
 #  - cụm báo cáo-thôi / họ file cá nhân: 'clean' hạ xuống 'compress', 'promote-auto' bị bỏ (agent không tự cấp quyền tự động cho nhóm mới).
 function ConvertTo-RgSafeVerdicts($Raw, $Clusters, $Cfg) {
     $byId = @{}; foreach ($c in @($Clusters)) { $byId[[string]$c.clusterId] = $c }
@@ -263,8 +285,10 @@ function ConvertTo-RgSafeVerdicts($Raw, $Clusters, $Cfg) {
         $conf = [string]$r.confidence; if (@('low', 'medium', 'high') -notcontains $conf) { $conf = 'low' }
         if ([bool]$c.reportOnly -or [bool]$c.protected) { $vd = 'keep'; $reason = $rule.reason; $conf = 'high' }
         elseif ($vd -eq 'promote-auto') { $vd = $rule.verdict; $reason = $rule.reason; $conf = $rule.confidence; $dropped++ }
+        elseif (@('clean', 'compress') -contains $vd -and $script:RgNoCompressFamilies -contains [string]$c.kind) { $vd = 'keep'; $reason = $rule.reason; $conf = $rule.confidence }
         elseif ($vd -eq 'clean' -and $script:RgPersonalFamilies -contains [string]$c.kind) { $vd = 'compress' }
         elseif ($vd -eq 'compress' -and [int]$c.ageDays -lt [int](Get-RgInventoryConfig $Cfg).keepRecentDays) { $vd = 'keep'; $reason = $rule.reason }
+        if ($vd -eq 'compress') { $fb = Find-RgRestoreFeedback ([string]$c.root); if ($fb) { $vd = 'keep'; $reason = Get-RgRestoreFeedbackReason $fb; $conf = 'high' } }   # E2.3: agent cũng không được đề xuất nén lại chỗ người dùng đã khôi phục
         $out += [pscustomobject]@{ clusterId = [string]$c.clusterId; verdict = $vd; reason = $reason; confidence = $conf; source = 'agent' }
     }
     return [pscustomobject]@{ verdicts = @($out); dropped = $dropped }
@@ -287,7 +311,7 @@ function Add-RgClusterVerdicts($Clusters, $Cfg, $Cache = $null) {
         }
         $act = (@('compress', 'clean') -contains $vd.verdict) -and -not [bool]$c.reportOnly -and -not [bool]$c.protected
         $gain = 0L
-        if ($act) { $gain = if ($vd.verdict -eq 'clean') { [long]$c.totalBytes } else { [long]([double]$c.totalBytes * 0.5) } }   # nén: ước tính ~50%
+        if ($act) { $gain = if ($vd.verdict -eq 'clean') { [long]$c.totalBytes } else { [long]([double]$c.totalBytes * (Get-RgCompressRatio ([string]$c.ext) ([string]$c.kind))) } }   # nén: ước tính theo đuôi file chính
         $o = [ordered]@{}; foreach ($pr in $c.PSObject.Properties) { if ($pr.Name -ne 'files') { $o[$pr.Name] = $pr.Value } }
         $o['verdict'] = $vd.verdict; $o['verdictReason'] = $vd.reason; $o['confidence'] = $vd.confidence; $o['source'] = $vd.source; $o['actionable'] = $act; $o['gainBytes'] = $gain
         $out += [pscustomobject]$o

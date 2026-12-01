@@ -2,11 +2,22 @@
 # Tương thích Windows PowerShell 5.1 và PowerShell 7+. Không gọi LLM, không cần mạng.
 # Thông điệp máy-đọc (reasons, blocker) viết bằng tiếng Anh ASCII để agent đọc ổn định.
 
+# Bẫy môi trường: shell cha là pwsh 7 để lại PSModulePath trỏ vào module của PS 7; powershell.exe 5.1 kế thừa và nạp nhầm
+# module (vd. Microsoft.PowerShell.Security => Get-Acl lỗi, Get-ScheduledTask lỗi). Chỉ giữ thư mục module của Windows PowerShell.
+if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath) {
+    $rgMods = @($env:PSModulePath -split ';' | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\(Modules|7)' -and $_ -notmatch 'microsoft\.powershell_' })
+    if ($rgMods.Count -gt 0) { $env:PSModulePath = ($rgMods -join ';') }
+}
 $script:RgScriptsDir = $PSScriptRoot
 $script:RgStates = @('Normal', 'Caution', 'Restricted', 'Critical')
 . (Join-Path $PSScriptRoot 'rg-extra.ps1')   # repo cũ / mục lớn / app + nén zip tại chỗ + giải nén
 . (Join-Path $PSScriptRoot 'rg-assistant.ps1')   # trợ lý: kiểm kê metadata, cụm tất định, verdict, báo cáo (D1-D3, D5)
 . (Join-Path $PSScriptRoot 'rg-agents.ps1')      # kết nối agent: danh mục, nhà cung cấp LLM, hook nhiều agent, công cụ MCP/HTTP
+. (Join-Path $PSScriptRoot 'rg-longterm.ps1')    # ghi chép dài hạn: rollup giờ/ngày, danh bạ tiến trình, thay đổi hệ thống, đỉnh RAM theo tác vụ (plan-experience D1)
+. (Join-Path $PSScriptRoot 'rg-symptoms.ps1')    # nền "bình thường của máy này" + bộ dò triệu chứng tất định (plan-experience D2)
+. (Join-Path $PSScriptRoot 'rg-diagnosis.ps1')    # ca bệnh, công cụ tra cứu, vòng chẩn đoán có AI, theo dõi sau điều trị (plan-experience D3)
+. (Join-Path $PSScriptRoot 'rg-health.ps1')    # hồ sơ dài hạn, bản tin tuần, ô hỏi, cài đặt trang Sức khoẻ máy (plan-experience D4)
+. (Join-Path $PSScriptRoot 'rg-timeline.ps1')  # dòng thời gian một tuần, thẻ "đã làm gì cho bạn" (plan-experience E2.2, E5.1)
 
 # Phiên bản sản phẩm: file VERSION ở gốc repo (một dòng, vd. 0.9.0). Thiếu file thì '0.0.0-dev'.
 $script:RgVersion = $null
@@ -962,6 +973,11 @@ function Remove-RgReservation {
             if (-not $pick) { $pick = @($mine | Sort-Object { [string]$_.createdUtc }) | Select-Object -First 1 }
             $s.reservations = @($s.reservations | Where-Object { [string]$_.id -ne [string]$pick.id })
             Save-RgLeaseStore $s
+            try {   # D1.5: khoảng build/test đã xong => nhật ký thô để job rollup tính đỉnh RAM theo (dự án, tác vụ)
+                $ls = @($s.leases | Where-Object { [string]$_.sessionId -eq $SessionId }) | Select-Object -First 1
+                $st0 = [datetime]::ParseExact([string]$pick.createdUtc, "yyyyMMdd'T'HHmmss'Z'", [Globalization.CultureInfo]::InvariantCulture, ([Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal)).ToLocalTime()
+                Add-RgTaskSpan $(if ($ls) { [string]$ls.cwd } else { '' }) ([string]$pick.task) (Get-RgStampLocal $st0) (Get-RgStampLocal)
+            } catch { }
             1
         })
 }
@@ -998,10 +1014,20 @@ function Get-RgNoResponseDecision([string]$Task, $Cfg) {
         warning = $(if ($decision -eq 'allow') { "$why; cho phép '$Task' chạy tiếp." } else { "$why; trạng thái gần nhất là $state nên '$Task' bị $(if ($decision -eq 'deny') { 'chặn' } else { 'hoãn' })." }); reservationId = $null }
 }
 
+# Ghi một dòng nhật ký cho lần preflight bị cản/cảnh báo (nguồn của dòng thời gian). Chỉ tên dự án, không đường dẫn. Cùng một việc lặp trong 60 giây chỉ ghi một lần (vòng chờ defer của hook).
+function Write-RgPreflightNote($B) {
+    try {
+        $key = "$($B.task)|$($B.decision)|$($B.state)|$($B.estimateProject)"
+        if ($script:RgLastPfNote -and $script:RgLastPfNote.key -eq $key -and ((Get-Date) - $script:RgLastPfNote.at).TotalSeconds -lt 60) { return }
+        $script:RgLastPfNote = @{ key = $key; at = Get-Date }
+        Write-RgLog 'preflight-note' ([ordered]@{ task = [string]$B.task; decision = [string]$B.decision; state = [string]$B.state; availRamGB = $B.availRamGB; estimateGB = $B.estimateGB; estimateSource = [string]$B.estimateSource; project = [string]$B.estimateProject; why = [string]$B.estimateWhy; reasons = @($B.reasons | Select-Object -First 3) })
+    } catch { }
+}
+
 # Preflight có giữ chỗ. Đo snapshot NGOÀI khoá (chậm), rồi trong khoá: đọc giữ chỗ còn hiệu lực -> ra quyết định -> ghi giữ chỗ mới (nếu -Reserve
 # và không bị từ chối), nên hai preflight đồng thời không cùng thấy một phần RAM trống. SnapshotProvider (test): trả { snapshot; table }.
 function Invoke-RgPreflight {
-    param([string]$Task = 'session', [string]$SessionId = '', [switch]$Reserve, [string]$ToolUseId = '', [scriptblock]$SnapshotProvider = $null)
+    param([string]$Task = 'session', [string]$SessionId = '', [switch]$Reserve, [string]$ToolUseId = '', [scriptblock]$SnapshotProvider = $null, [string]$Cwd = '')
     $cfg = Get-RgConfig
     $snap = $null; $table = $null
     try {
@@ -1022,7 +1048,9 @@ function Invoke-RgPreflight {
                 if ([string]$r.task -eq 'subagent') { $subs++ }
                 if ([string]$r.createdUtc -ge $warmCut) { $gb += [double]$r.estimateGB; if ([bool]$r.heavy) { $heavyN++ } }   # sau warmup, snapshot thật đã thấy tác vụ đó
             }
-            $b = Get-RgBudget -Task $Task -Snapshot $snap -Table $table -ReservedGB $gb -ReservedHeavy $heavyN -SubagentsRunning $subs
+            $cwdEff = $Cwd
+            if (-not $cwdEff -and $SessionId) { $l0 = @($s.leases | Where-Object { [string]$_.sessionId -eq $SessionId }) | Select-Object -First 1; if ($l0) { $cwdEff = [string]$l0.cwd } }
+            $b = Get-RgBudget -Task $Task -Snapshot $snap -Table $table -ReservedGB $gb -ReservedHeavy $heavyN -SubagentsRunning $subs -Cwd $cwdEff
             Add-Member -InputObject $b -NotePropertyName source -NotePropertyValue 'live' -Force
             Add-Member -InputObject $b -NotePropertyName reservationId -NotePropertyValue $null -Force
             Add-Member -InputObject $b -NotePropertyName warning -NotePropertyValue '' -Force
@@ -1037,7 +1065,7 @@ function Invoke-RgPreflight {
                         $s.leases = @(@($s.leases) + $lease); $s.counter = $token
                     } else { $lease.lastSeenUtc = (Get-RgNowStamp) }
                 }
-                $est = 0.0; if ($cfg.estimateGB.PSObject.Properties[$Task]) { $est = [double]$cfg.estimateGB.$Task }
+                $est = [double]$b.estimateGB   # cùng con số với quyết định (lịch sử dự án nếu có, không thì config)
                 $ttl = if ($Task -eq 'subagent') { $lc.subagentTtlMin } else { $lc.reserveTtlMin }
                 $id = (New-RgActionId)
                 $rec = [pscustomobject][ordered]@{ id = $id; sessionId = $sid; token = $(if ($lease) { [long]$lease.token } else { 0L }); task = $Task; estimateGB = $est
@@ -1046,6 +1074,7 @@ function Invoke-RgPreflight {
                 Save-RgLeaseStore $s
                 $b.reservationId = $id
             }
+            if ([string]$b.decision -ne 'allow') { Write-RgPreflightNote $b }   # dòng thời gian (E2.2): chỉ ghi lần cản/cảnh báo
             $b
         })
 }
@@ -1115,10 +1144,10 @@ function Invoke-RgHookEvent {
             elseif (@('Bash', 'PowerShell') -contains $tool) { $task = Get-RgTaskFromCommand ([string]$Payload.tool_input.command) }
             if (-not $task) { break }
             & $ensure
-            $pf = Invoke-RgPreflight -Task $task -SessionId $sid -Reserve -ToolUseId ([string]$Payload.tool_use_id) -SnapshotProvider $SnapshotProvider
+            $pf = Invoke-RgPreflight -Task $task -SessionId $sid -Reserve -ToolUseId ([string]$Payload.tool_use_id) -SnapshotProvider $SnapshotProvider -Cwd ([string]$Payload.cwd)
             if ($pf.decision -eq 'defer') {   # hoãn: chờ máy bớt chật trong giới hạn rồi hỏi lại; hết hạn mà vẫn chật thì chặn
                 $until = (Get-Date).AddSeconds((Get-RgLeaseCfg $cfg).deferMaxSec)
-                while ($pf.decision -eq 'defer' -and (Get-Date) -lt $until) { Start-Sleep -Seconds 3; $pf = Invoke-RgPreflight -Task $task -SessionId $sid -Reserve -ToolUseId ([string]$Payload.tool_use_id) -SnapshotProvider $SnapshotProvider }
+                while ($pf.decision -eq 'defer' -and (Get-Date) -lt $until) { Start-Sleep -Seconds 3; $pf = Invoke-RgPreflight -Task $task -SessionId $sid -Reserve -ToolUseId ([string]$Payload.tool_use_id) -SnapshotProvider $SnapshotProvider -Cwd ([string]$Payload.cwd) }
                 if ($pf.decision -eq 'defer') { $pf = [pscustomobject]@{ decision = 'deny'; reasons = @($pf.reasons) + 'still restricted after waiting'; warning = '' } }
             }
             $res.action = "preflight:$task=$($pf.decision)"
@@ -1291,7 +1320,8 @@ function Get-RgWorstState([string[]]$States) {
 # Quyết định thuần deterministic. Snapshot/Table có thể truyền vào để test.
 function Get-RgBudget {
     # ReservedGB/ReservedHeavy/SubagentsRunning: phần đã giữ chỗ bởi các preflight trước (C3, xem Invoke-RgPreflight); mặc định 0 = hành vi cũ.
-    param([string]$Task = 'session', $Snapshot = $null, $Table = $null, [double]$ReservedGB = 0, [int]$ReservedHeavy = 0, [int]$SubagentsRunning = 0)
+    # Cwd: thư mục làm việc của agent (tuỳ chọn); có thì build/test được ước tính theo lịch sử đỉnh RAM của chính dự án (E2.1, Get-RgTaskEstimate).
+    param([string]$Task = 'session', $Snapshot = $null, $Table = $null, [double]$ReservedGB = 0, [int]$ReservedHeavy = 0, [int]$SubagentsRunning = 0, [string]$Cwd = '')
     $cfg = Get-RgConfig
     if ($null -eq $Snapshot) { $Snapshot = Get-RgSnapshot }
     if ($null -eq $Table) { $Table = Get-RgProcessTable }
@@ -1306,8 +1336,8 @@ function Get-RgBudget {
     $commitState = Get-RgCommitState $Snapshot.commitPct $cfg
     if ($null -eq $Snapshot.diskFreeGB -and $driveStates.Count -le 1) { [void]$reasons.Add('disk free space unknown') }
 
-    $est = 0.0
-    if ($cfg.estimateGB.PSObject.Properties[$Task]) { $est = [double]$cfg.estimateGB.$Task }
+    $te = Get-RgTaskEstimate $Task $Cwd $cfg $Snapshot.availRamGB
+    $est = [double]$te.estimateGB
     $projState = Get-RgRamState ($Snapshot.availRamGB - $est - $ReservedGB) $cfg
     $state = Get-RgWorstState @($ramState, $diskState, $commitState, $projState)
 
@@ -1317,6 +1347,10 @@ function Get-RgBudget {
     if (($est -gt 0 -or $ReservedGB -gt 0) -and $projState -ne $ramState) {
         $why = if ($ReservedGB -gt 0) { "projected RAM after '$Task' (~${est}GB) and ${ReservedGB}GB reserved by earlier preflights -> $projState" } else { "projected RAM after '$Task' (~${est}GB) -> $projState" }
         [void]$reasons.Add($why)
+    }
+    if ($te.source -eq 'history') {   # lý do có nguồn: số đo thật của dự án này, không phải con số mặc định
+        [void]$reasons.Add([string]$te.why)
+        if ($Task -eq 'build' -and $projState -ne $ramState) { [void]$reasons.Add('Gợi ý: nếu build hay làm máy cạn RAM, có thể giảm số luồng build (ví dụ msbuild -m:1) trước khi chạy; Resource Guard không tự sửa lệnh của bạn.') }
     }
 
     $heavy = @(Get-RgHeavyRoots $Table $cfg)
@@ -1354,6 +1388,9 @@ function Get-RgBudget {
         diskFreeGB   = $Snapshot.diskFreeGB
         commitPct    = $Snapshot.commitPct
         estimateGB   = $est
+        estimateSource = $te.source
+        estimateWhy  = [string]$te.why
+        estimateProject = [string]$te.project
         heavyRunning = $heavyCount
         maxHeavy     = [int]$pol.maxHeavy
         reservedGB   = $ReservedGB
@@ -1515,10 +1552,17 @@ function Get-RgTempRoot($Cfg) {
 
 # Mục có do tài khoản hiện tại (hoặc nhóm Administrators khi đang elevated) sở hữu không?
 # Mục do SYSTEM/tài khoản khác tạo trong Temp (ACL chỉ cho user quyền đọc) thì tool không xoá được -> không đề xuất xoá.
+# Chủ sở hữu (SID) của file/thư mục bằng .NET: không phụ thuộc module Microsoft.PowerShell.Security (Get-Acl).
+function Get-RgOwnerSid([string]$Path) {
+    $sec = [Security.AccessControl.AccessControlSections]::Owner
+    $acl = if (Test-Path -LiteralPath $Path -PathType Container) { (New-Object IO.DirectoryInfo $Path).GetAccessControl($sec) } else { (New-Object IO.FileInfo $Path).GetAccessControl($sec) }
+    return $acl.GetOwner([Security.Principal.SecurityIdentifier])
+}
+
 function Test-RgOwnedByCurrentUser([string]$Path) {
     try {
         $id = [Security.Principal.WindowsIdentity]::GetCurrent()
-        $owner = (Get-Acl -LiteralPath $Path -ErrorAction Stop).GetOwner([Security.Principal.SecurityIdentifier])
+        $owner = Get-RgOwnerSid $Path
         if ($owner -eq $id.User) { return $true }
         $isAdmin = (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
         return ($isAdmin -and $owner.IsWellKnown([Security.Principal.WellKnownSidType]::BuiltinAdministratorsSid))
@@ -1539,7 +1583,7 @@ function Get-RgElevatedDeleteBlocker([string]$Path, $Cfg, [string]$TempRoot) {
     if ($leaf -notmatch '^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}(\.scratch)?$') { return 'name is not a GUID or GUID.scratch' }
     foreach ($n in @($Cfg.protected.segments)) { if ($full.Split('\') -contains $n) { return "protected path segment '$n'" } }
     $sid = $null
-    try { $sid = (Get-Acl -LiteralPath $full -ErrorAction Stop).GetOwner([Security.Principal.SecurityIdentifier]) } catch { return 'owner is unreadable' }
+    try { $sid = Get-RgOwnerSid $full } catch { return 'owner is unreadable' }
     $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
     if (-not ($sid -eq $me -or $sid.IsWellKnown([Security.Principal.WellKnownSidType]::LocalSystemSid) -or
             $sid.IsWellKnown([Security.Principal.WellKnownSidType]::BuiltinAdministratorsSid))) { return 'owner is not the user, SYSTEM or Administrators' }
@@ -1735,6 +1779,7 @@ function Get-RgCandidates {
 
     # 1) Artifact trong workspace: bin/obj, node_modules (mục chưa đủ tuổi gắn young)
     $roots = @(Get-RgWorkspaceRoots $cfg.cleanup)
+    $wsStart = $items.Count
     foreach ($a in (Find-RgWorkspaceArtifacts $roots ([int]$cfg.cleanup.maxDepth))) {
         $st = Get-RgDirStats $a.Path
         $dirTime = (Get-Item -LiteralPath $a.Path -Force).LastWriteTimeUtc
@@ -1755,6 +1800,8 @@ function Get-RgCandidates {
                 -Risk $(if ($young) { 'high: project is likely in active use; needs reinstall + network' } else { 'medium: needs reinstall + network' })
         }
     }
+
+    for ($pi = $wsStart; $pi -lt $items.Count; $pi++) { $items[$pi].project = Get-RgProjectInfo ([string]$items[$pi].path) }   # E1.1: dự án của artifact (chỉ thêm trường, không đổi key/plan/apply)
 
     # 2) Temp entries cũ (top N theo dung lượng)
     $tempRoot = Get-RgTempRoot $cfg

@@ -417,7 +417,7 @@ $script:RgAgentTools = @(
     [ordered]@{ name = 'resource_status'; description = 'Trạng thái tài nguyên của máy Windows này (RAM, bộ nhớ cam kết, ổ đĩa) và mức chung: Normal | Caution | Restricted | Critical. Gọi trước khi làm việc nặng. / Current machine resource state.'
         inputSchema = [ordered]@{ type = 'object'; properties = [ordered]@{}; additionalProperties = $false } },
     [ordered]@{ name = 'preflight'; description = 'Hỏi trước khi chạy tác vụ nặng: build, test hoặc tạo subagent. Trả decision allow | warn | deny kèm lý do; nếu không bị từ chối thì giữ chỗ RAM để các tác vụ song song không cùng chiếm. Bị deny thì KHÔNG chạy, chờ rồi hỏi lại. / Ask before a heavy build, test or subagent.'
-        inputSchema = [ordered]@{ type = 'object'; properties = [ordered]@{ task = [ordered]@{ type = 'string'; enum = @('build', 'test', 'subagent') }; reserve = [ordered]@{ type = 'boolean'; description = 'Giữ chỗ (mặc định true)' } }; required = @('task'); additionalProperties = $false } },
+        inputSchema = [ordered]@{ type = 'object'; properties = [ordered]@{ task = [ordered]@{ type = 'string'; enum = @('build', 'test', 'subagent') }; reserve = [ordered]@{ type = 'boolean'; description = 'Giữ chỗ (mặc định true)' }; cwd = [ordered]@{ type = 'string'; maxLength = 260; description = 'Thư mục dự án (tuỳ chọn): có lịch sử build/test của dự án thì ước tính RAM theo số đo thật' } }; required = @('task'); additionalProperties = $false } },
     [ordered]@{ name = 'release'; description = 'Nhả giữ chỗ của một tác vụ đã xong (build/test/subagent). Gọi sau khi tác vụ kết thúc. / Release a finished reservation.'
         inputSchema = [ordered]@{ type = 'object'; properties = [ordered]@{ task = [ordered]@{ type = 'string'; enum = @('build', 'test', 'subagent') } }; required = @('task'); additionalProperties = $false } },
     [ordered]@{ name = 'cleanup_candidates'; description = 'Danh sách mục có thể dọn mà Resource Guard đã quét (chỉ đọc, đường dẫn đã rút gọn). Agent KHÔNG được tự xoá: hãy đề xuất cho người dùng dọn trong giao diện Resource Guard. / Read-only list of cleanup candidates.'
@@ -453,7 +453,8 @@ function Invoke-RgAgentTool {
             if (@('build', 'test', 'subagent') -notcontains $task) { throw "task chỉ nhận 'build', 'test' hoặc 'subagent'." }
             $rv = & $arg 'reserve'; $reserve = ($null -eq $rv -or [bool]$rv)
             & $ensure
-            $pf = Invoke-RgPreflight -Task $task -SessionId $sid -Reserve:$reserve -SnapshotProvider $SnapshotProvider
+            $cwdArg = [string](& $arg 'cwd'); if ($cwdArg.Length -gt 260) { $cwdArg = '' }
+            $pf = Invoke-RgPreflight -Task $task -SessionId $sid -Reserve:$reserve -SnapshotProvider $SnapshotProvider -Cwd $cwdArg
             Write-RgLog 'agent-preflight' ([ordered]@{ agent = $(if ($Session) { [string]$Session.agent } else { '' }); task = $task; decision = [string]$pf.decision; state = [string]$pf.state; source = $(if ($Session) { [string]$Session.source } else { '' }) })
             return [ordered]@{ task = $task; decision = [string]$pf.decision; state = [string]$pf.state; reasons = @($pf.reasons); reservationId = $pf.reservationId; warning = [string]$pf.warning
                 instruction = $(if ([string]$pf.decision -eq 'deny') { "Chưa nên chạy '$task' lúc này. Hãy chờ hoặc đề nghị người dùng giải phóng bộ nhớ/ổ đĩa, rồi gọi preflight lại." } elseif ($reserve) { "Được chạy. Khi '$task' xong hãy gọi release." } else { 'Được chạy.' }) }
