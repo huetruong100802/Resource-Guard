@@ -1,4 +1,4 @@
-﻿# Test nghiệm thu Resource Guard. Không cần Pester. Chạy: pwsh -NoProfile -File tests\Acceptance.ps1
+﻿# Test nghiệm thu Resource Guard. Không cần Pester. Chạy: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Acceptance.ps1
 # Mọi thao tác nằm trong thư mục tạm riêng (AGENT_RESOURCE_HOME + fixture); không đụng dữ liệu thật.
 $ErrorActionPreference = 'Stop'
 # Runner CI có thể chạy dưới Normal; tiến trình con kế thừa mức này và làm sai test ưu tiên.

@@ -1,7 +1,7 @@
 ﻿# Kiểm tra cú pháp nhanh, KHÔNG ghi file nào, không chạy code của dự án.
 #   - Mọi *.ps1 trong scripts\ (kể cả scripts\spikes), rg.ps1 và tests\ : [Parser]::ParseFile
 #   - Mọi ui\*.js : node --check (bỏ qua kèm cảnh báo nếu máy không có node)
-# Chạy: pwsh -NoProfile -File tests\Check-Syntax.ps1   (hoặc powershell.exe). Thoát 1 nếu có lỗi.
+# Chạy: powershell.exe -NoProfile -File tests\Check-Syntax.ps1. Thoát 1 nếu có lỗi.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $errors = 0; $checked = 0

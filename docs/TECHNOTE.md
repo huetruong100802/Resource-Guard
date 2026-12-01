@@ -18,7 +18,7 @@ powershell -NoProfile -File scripts\resource-manager.ps1 serve setpin
 # Dừng
 powershell -NoProfile -File scripts\resource-manager.ps1 serve stop
 
-# Test nghiệm thu (725 test; chạy trên Windows PowerShell 5.1, không cần pwsh)
+# Test nghiệm thu (796 test; chạy trên Windows PowerShell 5.1, không cần pwsh)
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Acceptance.ps1
 ```
 
@@ -213,7 +213,7 @@ Mã lỗi PIN: `pin-required` (không tính lần sai) · `pin-wrong` · `pin-lo
 
 - `Install-Watcher.ps1` (tự khởi động cùng Windows) chưa được cài trên máy này; hiện phải chạy `serve` thủ công.
 - Quét đĩa nhanh hơn nhiều (xem mục 11) nhưng vẫn là tác vụ nặng I/O; chưa có quét tăng dần (USN) — xem mục 12.
-- Mục tiêu hỗ trợ là Windows PowerShell 5.1 (có sẵn trên Windows, không phải máy nào cũng có `pwsh`); Acceptance 725 test chạy ở 5.1. PowerShell 7+ chưa được kiểm và không bắt buộc.
+- Mục tiêu hỗ trợ là Windows PowerShell 5.1 (có sẵn trên Windows, không phải máy nào cũng có `pwsh`); Acceptance 796 test chạy ở 5.1. PowerShell 7+ chưa được kiểm và không bắt buộc.
 - Agent chỉ thấy metadata nên không phân biệt được file "trông như rác nhưng quan trọng" — đó là lý do cá nhân/không rõ nguồn gốc luôn ở dạng gợi ý.
 - Ảnh hưởng của watcher lên CPU/RAM có công cụ đo (`tests/Bench-Watcher.ps1`) nhưng chưa có số đo nhiều giờ liên tục.
 - Giải thích tiến trình hiện là tất định (không qua agent); hook chỉ có cho Claude Code, chưa có cho Codex.

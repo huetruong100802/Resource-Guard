@@ -115,7 +115,7 @@ Quy tắc bắt buộc:
 - "summary" phải trả lời thẳng "nên làm gì trước và vì sao" trong 1-2 câu ngắn, dựa trên số liệu (vd: ổ nào thiếu, bước nào đủ mục tiêu, mục nào cần giữ).
 - "findings": các nhân tố chiếm ổ đĩa lớn/bất thường (disks[].categories, mỗi phần tử là một ổ; so sánh giữa các ổ khi có nhiều ổ), tiến trình ngốn CPU/RAM bất thường, dữ liệu quét đã cũ hoặc thiếu. Mỗi finding nêu rõ con số.
 - "policySuggestions": mỗi phần tử là MỘT THAY ĐỔI so với policySummary.categories hiện tại cho kind (temp-entry, dotnet-artifact, cache-aged, node_modules, process); "setting" là chế độ MỚI (auto = tự dọn khi có áp lực, ask = chỉ hỏi tay, keep = không bao giờ đụng). Chỉ đưa khi setting KHÁC chế độ hiện tại và có lý do từ dữ liệu; thường để trống. "reason" giải thích vì sao đổi, không nhắc lại chế độ cũ.
-- Viết tiếng Việt, ngắn gọn, không quá 25 từ mỗi lý do. Tối đa 8 findings và 15 recommendations.
+- Viết tiếng Việt. Mỗi lý do là một câu ngắn nêu con số. Tối đa 8 findings và 15 recommendations.
 
 DỮ LIỆU:
 $PayloadJson
@@ -151,7 +151,7 @@ Quy tắc bắt buộc:
 - verdict: "keep" (giữ), "compress" (nén zip có kiểm tra, khôi phục được), "clean" (xoá; CHỈ hợp lý cho bộ cài đã tải hoặc file tạm, tải/sinh lại được). Tài liệu, bảng tính, ảnh, video, mã nguồn, cơ sở dữ liệu: tối đa là "compress", công cụ sẽ tự hạ "clean" xuống "compress".
 - "ruleVerdict" là gợi ý tất định của công cụ; chỉ khác nó khi có lý do từ số liệu. Nghi ngờ thì "keep" với confidence "low".
 - Cụm chưa đụng dưới 30 ngày luôn "keep".
-- reason: tiếng Việt, tối đa 20 từ, nêu con số.
+- reason: tiếng Việt, một câu ngắn nêu con số.
 DỮ LIỆU:
 $(ConvertTo-Json -InputObject $payload -Depth 5 -Compress)
 "@
